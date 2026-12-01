@@ -117,6 +117,9 @@ const youtubeStatusEl = document.getElementById('youtube-status');
 const youtubeProgressContainer = document.getElementById('youtube-progress-container');
 const youtubeProgressBar = document.getElementById('youtube-progress-bar');
 const youtubeUploadBtn = document.getElementById('youtube-upload-btn');
+const youtubeLinkContainer = document.getElementById('youtube-link-container');
+const youtubeVideoLink = document.getElementById('youtube-video-link');
+const youtubeCopyLinkBtn = document.getElementById('youtube-copy-link-btn');
 const authUnlogged = document.getElementById('auth-unlogged');
 const authLogged = document.getElementById('auth-logged');
 const userPhoto = document.getElementById('user-photo');
@@ -803,6 +806,8 @@ function setupEventListeners() {
     // Reset to form view
     youtubeFormView.classList.remove('hidden');
     youtubeSuccessView.classList.add('hidden');
+    if (youtubeLinkContainer) youtubeLinkContainer.classList.add('hidden');
+    if (youtubeCopyLinkBtn) youtubeCopyLinkBtn.textContent = 'Copy Link';
 
     youtubeModal.classList.remove('hidden');
     modalOverlay.classList.remove('hidden');
@@ -826,6 +831,21 @@ function setupEventListeners() {
   });
 
   youtubeUploadBtn.addEventListener('click', startYoutubeUpload);
+  if (youtubeCopyLinkBtn) {
+    youtubeCopyLinkBtn.addEventListener('click', async () => {
+      const url = youtubeVideoLink ? youtubeVideoLink.href : '';
+      if (!url || url === '#') return;
+      try {
+        await navigator.clipboard.writeText(url);
+        youtubeCopyLinkBtn.textContent = 'Copied!';
+        setTimeout(() => {
+          youtubeCopyLinkBtn.textContent = 'Copy Link';
+        }, 2000);
+      } catch (err) {
+        console.warn('Failed to copy YouTube link:', err);
+      }
+    });
+  }
   signoutBtn.addEventListener('click', handleSignOut);
   if (customSigninBtn) customSigninBtn.addEventListener('click', requestLogin);
   setupDraggableDeviceOverlay();
@@ -1665,7 +1685,16 @@ function showToast(message, type = 'info') {
       const res = await fetch(objectUrl);
       const blob = await res.blob();
       const mimeType = recordedFormat === 'mp4' ? 'video/mp4' : 'video/webm';
-      await uploadVideoToYouTube(accessToken, blob, mimeType, title, privacy);
+      const uploadResult = await uploadVideoToYouTube(accessToken, blob, mimeType, title, privacy);
+      const videoId = uploadResult && uploadResult.id;
+      if (videoId && youtubeLinkContainer && youtubeVideoLink) {
+        const videoUrl = `https://www.youtube.com/watch?v=${videoId}`;
+        youtubeVideoLink.href = videoUrl;
+        youtubeVideoLink.textContent = videoUrl;
+        youtubeLinkContainer.classList.remove('hidden');
+      } else if (youtubeLinkContainer) {
+        youtubeLinkContainer.classList.add('hidden');
+      }
 
       // Switch to success view
       youtubeFormView.classList.add('hidden');

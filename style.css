@@ -1310,6 +1310,47 @@ select option {
   line-height: 1.5;
 }
 
+.youtube-link-container {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 1.25rem;
+  padding: 0.5rem 0.75rem;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  max-width: 100%;
+}
+
+.youtube-video-link {
+  color: var(--accent, #64b5f6);
+  font-size: 0.85rem;
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.youtube-video-link:hover {
+  text-decoration: underline;
+}
+
+.youtube-copy-btn {
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--text-primary);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 6px;
+  padding: 0.35rem 0.65rem;
+  font-size: 0.8rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.youtube-copy-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
 /* Modal Overlay logic via JS */
 .modal-overlay {
   position: absolute;
