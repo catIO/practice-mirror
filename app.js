@@ -1925,6 +1925,7 @@ function showToast(message, type = 'info') {
     tokenClient = google.accounts.oauth2.initTokenClient({
       client_id: clientId,
       scope: 'openid profile email https://www.googleapis.com/auth/youtube.upload',
+      include_granted_scopes: false,
       callback: handleTokenResponse,
       error_callback: (err) => {
         console.error('Auth error:', err);
