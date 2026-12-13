@@ -654,7 +654,7 @@ function attachLiveStream(stream, { allowRecovery = true } = {}) {
       previewRecoveryTimer = null;
       if (currentState !== STATE.IDLE || mediaStream !== stream) return;
       if (liveVideo.paused) {
-        liveVideo.play().catch(() => { });
+        liveVideo.play().catch(() => {});
       }
       if (isVideoStreamBlackOrStalled(liveVideo)) {
         console.warn('Live camera stream appears black/stalled; attempting UVC renegotiation...');
@@ -1499,1099 +1499,1099 @@ async function processVideo() {
         args.push('-t', duration.toString());
       }
 
-      if (addFade) {
-        // 1-second fade in and out (scaled if duration is under 2s)
-        const fadeLen = duration >= 2 ? 1 : Math.max(0.2, (duration / 2));
-        const fadeOutStart = Math.max(0, duration - fadeLen);
-        args.push('-vf', `fade=t=in:st=0:d=${fadeLen},fade=t=out:st=${fadeOutStart}:d=${fadeLen}`);
-        args.push('-af', `afade=t=in:st=0:d=${fadeLen},afade=t=out:st=${fadeOutStart}:d=${fadeLen}`);
-      }
-
-      if (outputFormat === 'mp4') {
-        if (useCopy) {
-          // Fast remux: preserve H.264 stream, transcode/ensure AAC 48k stereo audio, write faststart moov
-          args.push(
-            '-c:v', 'copy',
-            '-c:a', 'aac',
-            '-b:a', '320k',
-            '-ar', '48000',
-            '-ac', '2',
-            '-movflags', '+faststart'
-          );
-        } else {
-          // Pristine Quality Transcode path for YouTube & DaVinci Resolve:
-          // Superfast preset with CRF 16 (visually lossless), High Profile, closed 1s keyframes (-g 30),
-          // explicit BT.709 colorimetry tags, 320k AAC audio, and +faststart MOOV atom.
-          args.push(
-            '-c:v', 'libx264',
-            '-preset', 'superfast',
-            '-crf', '16',
-            '-profile:v', 'high',
-            '-pix_fmt', 'yuv420p',
-            '-g', '30',
-            '-keyint_min', '30',
-            '-colorspace', 'bt709',
-            '-color_primaries', 'bt709',
-            '-color_trc', 'bt709',
-            '-c:a', 'aac',
-            '-b:a', '320k',
-            '-ar', '48000',
-            '-ac', '2',
-            '-movflags', '+faststart'
-          );
+        if (addFade) {
+          // 1-second fade in and out (scaled if duration is under 2s)
+          const fadeLen = duration >= 2 ? 1 : Math.max(0.2, (duration / 2));
+          const fadeOutStart = Math.max(0, duration - fadeLen);
+          args.push('-vf', `fade=t=in:st=0:d=${fadeLen},fade=t=out:st=${fadeOutStart}:d=${fadeLen}`);
+          args.push('-af', `afade=t=in:st=0:d=${fadeLen},afade=t=out:st=${fadeOutStart}:d=${fadeLen}`);
         }
-      } else {
-        // WebM export
-        if (useCopy && inputFormat === 'webm') {
-          args.push('-c:v', 'copy', '-c:a', 'libopus', '-b:a', '256k', '-ar', '48000');
-        } else {
-          args.push(
-            '-c:v', 'libvpx-vp9',
-            '-b:v', '0',
-            '-crf', '18',
-            '-deadline', 'realtime',
-            '-cpu-used', '4',
-            '-g', '30',
-            '-c:a', 'libopus',
-            '-b:a', '256k',
-            '-ar', '48000'
-          );
-        }
-      }
 
-      args.push(outputName);
-      return args;
-    };
-
-    let exitCode = -1;
-    if (canCopyVideo) {
-      try {
-        console.log('Attempting fast stream-copy remux...');
-        exitCode = await ffmpeg.exec(buildArgs(true));
-      } catch (copyErr) {
-        console.warn('Stream copy failed, falling back to full transcode:', copyErr);
-        exitCode = -1;
-      }
-    }
-
-    if (exitCode !== 0) {
-      console.log('Running high-quality transcode for YouTube & DaVinci Resolve compatibility...');
-      exitCode = await ffmpeg.exec(buildArgs(false));
-      if (exitCode !== 0) {
-        throw new Error(`FFmpeg exited with code ${exitCode}`);
-      }
-    }
-
-    const outputData = await ffmpeg.readFile(outputName);
-    const processedBlob = new Blob([outputData], { type: `video/${outputFormat === 'mp4' ? 'mp4' : 'webm'}` });
-
-    // Clean up temporary files from FFmpeg memory
-    try {
-      await ffmpeg.deleteFile(inputName);
-      await ffmpeg.deleteFile(outputName);
-    } catch (_) { }
-
-    // Safeguard: Update session storage with processed video
-    await saveVideoToSession(processedBlob, outputFormat);
-
-    if (objectUrl) URL.revokeObjectURL(objectUrl);
-    objectUrl = URL.createObjectURL(processedBlob);
-    recordedFormat = outputFormat; // processed video is now the source for further edits
-    playbackVideo.src = objectUrl;
-    playbackVideo.load();
-
-    // reset trim values to new duration
-    playbackVideo.onloadedmetadata = () => {
-      const dur = playbackVideo.duration;
-      trimStart.value = '0';
-      trimEnd.value = dur.toFixed(1);
-      trimEnd.max = dur;
-      updateTimelineFromInputs();
-      generateThumbnails(processedBlob);
-      showToast('Processing complete', 'success');
-
-      // Close the edit UI
-      editBtn.setAttribute('aria-expanded', 'false');
-      editBtn.innerHTML = EDIT_ICON;
-      editingPanel.hidden = true;
-      editingTools.classList.remove('editing-tools--expanded');
-      editBtn.focus();
-
-      playbackVideo.onloadedmetadata = null;
-    };
-
-  } catch (err) {
-    console.error("FFmpeg processing failed:", err);
-    showToast("Processing failed", "error");
-  } finally {
-    if (ffmpeg) {
-      ffmpeg.off('progress', handleProgress);
-    }
-    processBtn.disabled = false;
-    processBtn.classList.remove('is-processing');
-    processBtn.style.removeProperty('--progress');
-    processBtn.textContent = 'Process Video';
-  }
-}
-
-function showToast(message, type = 'info') {
-  if (!snackbarContainer) return;
-  const snackbar = document.createElement('div');
-  snackbar.className = `snackbar snackbar--${type}`;
-  snackbar.textContent = message;
-  snackbarContainer.appendChild(snackbar);
-
-  setTimeout(() => {
-    snackbar.classList.add('fade-out');
-    snackbar.addEventListener('animationend', () => snackbar.remove());
-  }, 5000); // Increased to 5s for better visibility of updates
-}
-
-function registerServiceWorker() {
-  if (!('serviceWorker' in navigator)) return;
-
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').then(reg => {
-      console.log(`SW registered (Version: ${APP_VERSION})`);
-
-      // Explicitly check for updates on load and periodically (every hour)
-      reg.update();
-      setInterval(() => reg.update(), 1000 * 60 * 60);
-
-      reg.onupdatefound = () => {
-        const installingWorker = reg.installing;
-        if (!installingWorker) return;
-
-        installingWorker.onstatechange = () => {
-          if (installingWorker.state === 'installed' && navigator.serviceWorker.controller) {
-            console.log('New SW version installed and waiting.');
-            // Note: sw.js has self.skipWaiting(), so it will activate immediately,
-            // which triggers the 'controllerchange' event below.
+        if (outputFormat === 'mp4') {
+          if (useCopy) {
+            // Fast remux: preserve H.264 stream, transcode/ensure AAC 48k stereo audio, write faststart moov
+            args.push(
+              '-c:v', 'copy',
+              '-c:a', 'aac',
+              '-b:a', '320k',
+              '-ar', '48000',
+              '-ac', '2',
+              '-movflags', '+faststart'
+            );
+          } else {
+            // Pristine Quality Transcode path for YouTube & DaVinci Resolve:
+            // Superfast preset with CRF 16 (visually lossless), High Profile, closed 1s keyframes (-g 30),
+            // explicit BT.709 colorimetry tags, 320k AAC audio, and +faststart MOOV atom.
+            args.push(
+              '-c:v', 'libx264',
+              '-preset', 'superfast',
+              '-crf', '16',
+              '-profile:v', 'high',
+              '-pix_fmt', 'yuv420p',
+              '-g', '30',
+              '-keyint_min', '30',
+              '-colorspace', 'bt709',
+              '-color_primaries', 'bt709',
+              '-color_trc', 'bt709',
+              '-c:a', 'aac',
+              '-b:a', '320k',
+              '-ar', '48000',
+              '-ac', '2',
+              '-movflags', '+faststart'
+            );
           }
-        };
+        } else {
+          // WebM export
+          if (useCopy && inputFormat === 'webm') {
+            args.push('-c:v', 'copy', '-c:a', 'libopus', '-b:a', '256k', '-ar', '48000');
+          } else {
+            args.push(
+              '-c:v', 'libvpx-vp9',
+              '-b:v', '0',
+              '-crf', '18',
+              '-deadline', 'realtime',
+              '-cpu-used', '4',
+              '-g', '30',
+              '-c:a', 'libopus',
+              '-b:a', '256k',
+              '-ar', '48000'
+            );
+          }
+        }
+
+        args.push(outputName);
+        return args;
       };
 
-      // Force update check on visibility change (user switching back to tab)
-      document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible') {
-          reg.update();
+      let exitCode = -1;
+      if (canCopyVideo) {
+        try {
+          console.log('Attempting fast stream-copy remux...');
+          exitCode = await ffmpeg.exec(buildArgs(true));
+        } catch (copyErr) {
+          console.warn('Stream copy failed, falling back to full transcode:', copyErr);
+          exitCode = -1;
         }
-      });
-    });
-  });
-
-  let refreshing = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (refreshing) return;
-
-    // Only reload automatically if the user is in the IDLE state (not recording or playing back)
-    if (currentState === STATE.IDLE) {
-      refreshing = true;
-      console.log('New version detected. Reloading...');
-      window.location.reload();
-    } else {
-      // If busy, notify them but don't interrupt
-      showToast('New version available. It will apply when you finish or refresh.', 'info');
-    }
-  });
-}
-
-// Timer Logic
-function updateTimer() {
-  const elapsed = Math.floor((Date.now() - recordingStartTime) / 1000);
-  const m = String(Math.floor(elapsed / 60)).padStart(2, '0');
-  const s = String(elapsed % 60).padStart(2, '0');
-  recordingTimeEl.textContent = `${m}:${s}`;
-}
-
-// State Management & UI Updates
-function setState(newState) {
-  currentState = newState;
-
-  // Reset all visibility
-  recordBtn.classList.add('hidden');
-  playBtn.classList.add('hidden');
-  rewindStartBtn.classList.add('hidden');
-  discardBtn.classList.add('hidden');
-  downloadBtn.classList.add('hidden');
-  youtubeBtn.classList.add('hidden');
-  editBtn.classList.add('hidden');
-  editingTools.classList.add('hidden');
-  liveVideo.classList.add('hidden');
-  playbackVideo.classList.add('hidden');
-  recordingIndicator.classList.add('hidden');
-  stateOverlay.classList.add('hidden');
-  seekbarRow.classList.add('hidden');
-
-  if (newState === STATE.IDLE) {
-    recordBtn.classList.remove('hidden');
-    recordBtn.classList.remove('recording');
-    recordBtn.setAttribute('aria-label', 'Start Recording');
-    clearInterval(recordingTimer);
-    recordingTimeEl.textContent = '00:00';
-    showOverlay('Ready to Practice');
-    updatePreviewUI();
-
-    if (mediaStream) {
-      setupAudioLevelMeter(mediaStream);
-    }
-
-  } else if (newState === STATE.RECORDING) {
-    liveVideo.classList.remove('hidden');
-    recordBtn.classList.remove('hidden');
-    recordBtn.classList.add('recording');
-    recordBtn.setAttribute('aria-label', 'Stop Recording');
-    recordingIndicator.classList.remove('hidden');
-
-    recordingStartTime = Date.now();
-    updateTimer();
-    recordingTimer = setInterval(updateTimer, 1000);
-
-  } else if (newState === STATE.PLAYBACK) {
-    playbackVideo.classList.remove('hidden');
-    playBtn.classList.remove('hidden');
-    rewindStartBtn.classList.remove('hidden');
-    discardBtn.classList.remove('hidden');
-    downloadBtn.classList.remove('hidden');
-
-    // YouTube GATING: Only show if enabled
-    if (YOUTUBE_UPLOAD_ENABLED) {
-      youtubeBtn.classList.remove('hidden');
-    }
-
-    editBtn.classList.remove('hidden');
-    editingTools.classList.remove('hidden');
-    editBtn.setAttribute('aria-expanded', 'false');
-    editBtn.innerHTML = EDIT_ICON;
-    editingPanel.hidden = true;
-    editingTools.classList.remove('editing-tools--expanded');
-    playBtn.innerHTML = '<svg width="24" height="24" fill="currentColor" viewBox="0 0 24 24"><path d="M5 3l14 9-14 9V3z"/></svg>';
-    seekbarRow.classList.remove('hidden');
-    clearInterval(recordingTimer);
-
-    // Release camera and microphone stream to save battery
-    releaseMediaStream();
-  }
-
-  // Ensure preview UI (like 'Pause Preview' button) updates for all states
-  updatePreviewUI();
-
-  // Update device status overlay
-  updateDeviceOverlayDisplay();
-}
-
-function showOverlay(text, persistent = false) {
-  stateText.textContent = text;
-  stateOverlay.classList.remove('hidden');
-  if (videoContainer) videoContainer.classList.remove('ready-dismissed');
-  if (!persistent) {
-    setTimeout(() => {
-      stateOverlay.classList.add('hidden');
-      if (videoContainer) videoContainer.classList.add('ready-dismissed');
-    }, 2000);
-  }
-}
-
-function showSkipIndicator(el) {
-  el.classList.remove('show');
-  void el.offsetWidth; // force reflow
-  el.classList.add('show');
-
-  if (el._skipTimeout) clearTimeout(el._skipTimeout);
-  el._skipTimeout = setTimeout(() => {
-    el.classList.remove('show');
-  }, 500);
-}
-
-
-// --- YouTube upload ---
-async function startYoutubeUpload() {
-  if (!objectUrl) {
-    console.warn('YouTube upload: no video to upload.');
-    return;
-  }
-
-  if (!accessToken) {
-    console.warn('YouTube upload: no access token — user not signed in.');
-    youtubeUploadBtn.textContent = 'Signing in...';
-    youtubeUploadBtn.disabled = true;
-    requestLogin();
-    return;
-  }
-
-  const title = (youtubeTitleInput.value || 'Practice recording').trim();
-  const privacy = youtubePrivacySelect.value;
-
-  isUploading = true;
-  youtubeUploadBtn.disabled = true;
-  youtubeStatusEl.className = 'youtube-status';
-  youtubeStatusEl.textContent = 'Preparing your video...';
-
-  if (youtubeProgressContainer) {
-    youtubeProgressContainer.classList.remove('hidden');
-    youtubeProgressBar.style.width = '0%';
-  }
-
-  try {
-    const res = await fetch(objectUrl);
-    const blob = await res.blob();
-    const mimeType = recordedFormat === 'mp4' ? 'video/mp4' : 'video/webm';
-    const uploadResult = await uploadVideoToYouTube(accessToken, blob, mimeType, title, privacy);
-    const videoId = uploadResult && uploadResult.id;
-    if (videoId && youtubeLinkContainer && youtubeVideoLink) {
-      const videoUrl = `https://www.youtube.com/watch?v=${videoId}`;
-      youtubeVideoLink.href = videoUrl;
-      youtubeVideoLink.textContent = videoUrl;
-      youtubeLinkContainer.classList.remove('hidden');
-    } else if (youtubeLinkContainer) {
-      youtubeLinkContainer.classList.add('hidden');
-    }
-
-    // Switch to success view
-    youtubeFormView.classList.add('hidden');
-    youtubeSuccessView.classList.remove('hidden');
-  } catch (err) {
-    console.error('YouTube upload failed:', err);
-    // Detect expired / invalid token (401)
-    if (err.message && err.message.includes('401')) {
-      handleSignOut();
-      youtubeStatusEl.className = 'youtube-status youtube-status--error';
-      youtubeStatusEl.textContent = 'Your session expired. Please sign in again from Settings.';
-    } else {
-      youtubeStatusEl.className = 'youtube-status youtube-status--error';
-      youtubeStatusEl.textContent = 'Upload failed. Please try again.';
-    }
-  } finally {
-    isUploading = false;
-    youtubeUploadBtn.disabled = false;
-    if (youtubeProgressContainer) youtubeProgressContainer.classList.add('hidden');
-  }
-}
-
-// Prevent accidental tab closing during upload
-window.addEventListener('beforeunload', (e) => {
-  if (isUploading) {
-    e.preventDefault();
-    e.returnValue = ''; // Browsers show their own generic confirmation message
-  }
-});
-
-async function uploadVideoToYouTube(accessToken, blob, mimeType, title, privacyStatus) {
-  console.log('--- Starting YouTube Chunked Upload ---');
-  const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
-  const proxyUrl = isLocal ? '/api/youtube-upload' : '/.netlify/functions/youtube-upload';
-  const CHUNK_SIZE = 4 * 1024 * 1024; // 4MB per chunk
-
-  // --- Step 1: Initialize upload session ---
-  let uploadUrl;
-  try {
-    console.log('Step 1: Initializing upload session via', proxyUrl);
-    const initRes = await fetch(proxyUrl, {
-      method: 'POST',
-      headers: {
-        'Authorization': 'Bearer ' + accessToken,
-        'Content-Type': mimeType,
-        'X-Title': title,
-        'X-Privacy': privacyStatus,
-        'X-Total-Size': String(blob.size)
       }
-      // No body on init — just request the session URL
-    });
 
-    const initText = await initRes.text();
-    if (!initRes.ok) throw new Error(`Step 1 failed (${initRes.status}): ${initText}`);
-
-    const data = JSON.parse(initText);
-    uploadUrl = data.uploadUrl;
-    if (!uploadUrl) {
-      // Local server handled the full upload
-      console.log('Upload completed by local server.');
-      return data;
-    }
-    console.log('Step 1 success: Got upload URL.');
-  } catch (err) {
-    throw new Error(`Init failed: ${err.message}`);
-  }
-
-  // --- Step 2: Send chunks through the proxy ---
-  const totalSize = blob.size;
-  const totalChunks = Math.ceil(totalSize / CHUNK_SIZE);
-  console.log(`Step 2: Uploading ${totalChunks} chunk(s) via proxy...`);
-
-  for (let i = 0; i < totalChunks; i++) {
-    const start = i * CHUNK_SIZE;
-    const end = Math.min(start + CHUNK_SIZE, totalSize);
-    const chunk = blob.slice(start, end);
-    const chunkNum = i + 1;
-
-    console.log(`  Chunk ${chunkNum}/${totalChunks}: bytes ${start}–${end - 1}`);
-    const percent = Math.round((end / totalSize) * 100);
-    youtubeStatusEl.textContent = `Uploading... ${percent}%`;
-    if (youtubeProgressBar) youtubeProgressBar.style.width = `${percent}%`;
-
-    let chunkRes;
-    try {
-      const res = await fetch(proxyUrl, {
-        method: 'POST',
-        headers: {
-          'Authorization': 'Bearer ' + accessToken,
-          'Content-Type': mimeType,
-          'X-Upload-Url': uploadUrl,
-          'X-Chunk-Offset': String(start),
-          'X-Total-Size': String(totalSize)
-        },
-        body: chunk
-      });
-
-      const resText = await res.text();
-      if (!res.ok) throw new Error(`Chunk ${chunkNum} failed (${res.status}): ${resText}`);
-
-      chunkRes = JSON.parse(resText);
-      console.log(`  Chunk ${chunkNum} result:`, chunkRes.status, chunkRes.range || '');
-    } catch (err) {
-      throw new Error(`Upload failed at chunk ${chunkNum}: ${err.message}`);
-    }
-
-    // 200/201 means all done
-    if (chunkRes.status === 200 || chunkRes.status === 201) {
-      console.log('Upload complete!');
-      return chunkRes.body ? JSON.parse(chunkRes.body) : {};
-    }
-  }
-
-  return {};
-}
-
-function getSupportedMimeType(preferredFormat = 'mp4') {
-  let types = [];
-  if (preferredFormat === 'mp4') {
-    // Use explicit RFC 6381 H.264 profile/level + audio codec strings so browsers:
-    // 1. Encode in High/Main Profile (instead of defaulting to Constrained Baseline), and
-    // 2. Include an audio codec in codecs= so MediaRecorder does not reject audio+video streams.
-    types = [
-      'video/mp4;codecs=avc1.640034,mp4a.40.2', // H.264 High Profile L5.2 + AAC-LC (4K / high-bitrate 1080p)
-      'video/mp4;codecs=avc1.64002A,mp4a.40.2', // H.264 High Profile L4.2 + AAC-LC (1080p60)
-      'video/mp4;codecs=avc1.640028,mp4a.40.2', // H.264 High Profile L4.0 + AAC-LC (1080p30)
-      'video/mp4;codecs=avc1.4D4028,mp4a.40.2', // H.264 Main Profile L4.0 + AAC-LC
-      'video/mp4;codecs=avc1.42E01F,mp4a.40.2', // H.264 Baseline Profile L3.1 + AAC-LC
-      'video/mp4;codecs=avc1.64002A,opus',
-      'video/mp4;codecs=avc1.640028,opus',
-      'video/mp4;codecs=h264,mp4a.40.2',
-      'video/mp4;codecs=h264,aac',
-      'video/mp4;codecs=h264,opus',
-      'video/mp4'
-    ];
-  } else {
-    // webm preferred
-    types = [
-      'video/webm;codecs=vp9,opus',
-      'video/webm;codecs=vp8,opus',
-      'video/webm'
-    ];
-  }
-
-  for (const t of types) {
-    if (MediaRecorder.isTypeSupported(t)) return t;
-  }
-  return '';
-}
-
-// --- IndexedDB & Session Persistence (Safeguard) ---
-const DB_NAME = 'PracticeMirrorDB';
-const DB_VERSION = 1;
-const STORE_NAME = 'recordings';
-
-function openDB() {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
-    request.onupgradeneeded = () => {
-      const db = request.result;
-      if (!db.objectStoreNames.contains(STORE_NAME)) {
-        db.createObjectStore(STORE_NAME);
+      if (exitCode !== 0) {
+        console.log('Running high-quality transcode for YouTube & DaVinci Resolve compatibility...');
+        exitCode = await ffmpeg.exec(buildArgs(false));
+        if (exitCode !== 0) {
+          throw new Error(`FFmpeg exited with code ${exitCode}`);
+        }
       }
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-}
 
-async function saveVideoToSession(blob, format) {
-  try {
-    const db = await openDB();
-    const tx = db.transaction(STORE_NAME, 'readwrite');
-    const store = tx.objectStore(STORE_NAME);
-    store.put({ blob, format, timestamp: Date.now() }, 'current-video');
-    // Set localStorage flag so we know this session has a valid recording that survives restarts
-    localStorage.setItem('pm-has-recording', 'true');
-  } catch (err) {
-    console.warn('Failed to save video to IndexedDB:', err);
-  }
-}
+      const outputData = await ffmpeg.readFile(outputName);
+      const processedBlob = new Blob([outputData], { type: `video/${outputFormat === 'mp4' ? 'mp4' : 'webm'}` });
 
-async function clearVideoFromSession() {
-  try {
-    localStorage.removeItem('pm-has-recording');
-    const db = await openDB();
-    const tx = db.transaction(STORE_NAME, 'readwrite');
-    tx.objectStore(STORE_NAME).delete('current-video');
-  } catch (err) {
-    console.warn('Failed to clear video from IndexedDB:', err);
-  }
-}
+      // Clean up temporary files from FFmpeg memory
+      try {
+        await ffmpeg.deleteFile(inputName);
+        await ffmpeg.deleteFile(outputName);
+      } catch (_) { }
 
-async function checkAndRestoreSession() {
-  // If no recording flag exists, we don't need to do anything
-  if (!localStorage.getItem('pm-has-recording')) {
-    return;
-  }
+      // Safeguard: Update session storage with processed video
+      await saveVideoToSession(processedBlob, outputFormat);
 
-  try {
-    const db = await openDB();
-    const tx = db.transaction(STORE_NAME, 'readonly');
-    const data = await new Promise((resolve, reject) => {
-      const req = tx.objectStore(STORE_NAME).get('current-video');
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
-    });
-
-    if (data && data.blob) {
-      recordedFormat = data.format;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
-      objectUrl = URL.createObjectURL(data.blob);
-
+      objectUrl = URL.createObjectURL(processedBlob);
+      recordedFormat = outputFormat; // processed video is now the source for further edits
       playbackVideo.src = objectUrl;
       playbackVideo.load();
-      // Restore thumbnails
-      generateThumbnails(data.blob);
 
+      // reset trim values to new duration
       playbackVideo.onloadedmetadata = () => {
         const dur = playbackVideo.duration;
         trimStart.value = '0';
         trimEnd.value = dur.toFixed(1);
         trimEnd.max = dur;
         updateTimelineFromInputs();
+        generateThumbnails(processedBlob);
+        showToast('Processing complete', 'success');
+
+        // Close the edit UI
+        editBtn.setAttribute('aria-expanded', 'false');
+        editBtn.innerHTML = EDIT_ICON;
+        editingPanel.hidden = true;
+        editingTools.classList.remove('editing-tools--expanded');
+        editBtn.focus();
+
         playbackVideo.onloadedmetadata = null;
       };
 
-      setState(STATE.PLAYBACK);
+    } catch (err) {
+      console.error("FFmpeg processing failed:", err);
+      showToast("Processing failed", "error");
+    } finally {
+      if (ffmpeg) {
+        ffmpeg.off('progress', handleProgress);
+      }
+      processBtn.disabled = false;
+      processBtn.classList.remove('is-processing');
+      processBtn.style.removeProperty('--progress');
+      processBtn.textContent = 'Process Video';
     }
-  } catch (err) {
-    console.warn('Failed to restore session from IndexedDB:', err);
-  }
-}
-
-// --- Authentication (Sign-in Gate) ---
-
-let tokenClient = null;
-
-function initGoogleLogin() {
-  if (typeof google === 'undefined' || !google.accounts || !google.accounts.oauth2) {
-    console.warn('Google Identity Services not loaded yet.');
-    return;
   }
 
-  // Use injected ID or fallback to local window global
-  const clientId = (GOOGLE_CLIENT_ID && !GOOGLE_CLIENT_ID.startsWith('__'))
-    ? GOOGLE_CLIENT_ID
-    : (typeof window !== 'undefined' && window.__GOOGLE_CLIENT_ID__) ? window.__GOOGLE_CLIENT_ID__ : '';
+function showToast(message, type = 'info') {
+    if (!snackbarContainer) return;
+    const snackbar = document.createElement('div');
+    snackbar.className = `snackbar snackbar--${type}`;
+    snackbar.textContent = message;
+    snackbarContainer.appendChild(snackbar);
 
-  if (!clientId) {
-    console.warn('Google Client ID is missing. YouTube upload features will be disabled.');
-    return;
+    setTimeout(() => {
+      snackbar.classList.add('fade-out');
+      snackbar.addEventListener('animationend', () => snackbar.remove());
+    }, 5000); // Increased to 5s for better visibility of updates
   }
 
-  console.log('Initializing Google Login with Client ID:', clientId);
+  function registerServiceWorker() {
+    if (!('serviceWorker' in navigator)) return;
 
-  tokenClient = google.accounts.oauth2.initTokenClient({
-    client_id: clientId,
-    scope: 'openid profile email https://www.googleapis.com/auth/youtube.upload',
-    include_granted_scopes: false,
-    callback: handleTokenResponse,
-    error_callback: (err) => {
-      console.error('Auth error:', err);
-      showOverlay('Authentication failed. Please try again.');
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/sw.js').then(reg => {
+        console.log(`SW registered (Version: ${APP_VERSION})`);
+
+        // Explicitly check for updates on load and periodically (every hour)
+        reg.update();
+        setInterval(() => reg.update(), 1000 * 60 * 60);
+
+        reg.onupdatefound = () => {
+          const installingWorker = reg.installing;
+          if (!installingWorker) return;
+
+          installingWorker.onstatechange = () => {
+            if (installingWorker.state === 'installed' && navigator.serviceWorker.controller) {
+              console.log('New SW version installed and waiting.');
+              // Note: sw.js has self.skipWaiting(), so it will activate immediately,
+              // which triggers the 'controllerchange' event below.
+            }
+          };
+        };
+
+        // Force update check on visibility change (user switching back to tab)
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') {
+            reg.update();
+          }
+        });
+      });
+    });
+
+    let refreshing = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (refreshing) return;
+
+      // Only reload automatically if the user is in the IDLE state (not recording or playing back)
+      if (currentState === STATE.IDLE) {
+        refreshing = true;
+        console.log('New version detected. Reloading...');
+        window.location.reload();
+      } else {
+        // If busy, notify them but don't interrupt
+        showToast('New version available. It will apply when you finish or refresh.', 'info');
+      }
+    });
+  }
+
+  // Timer Logic
+  function updateTimer() {
+    const elapsed = Math.floor((Date.now() - recordingStartTime) / 1000);
+    const m = String(Math.floor(elapsed / 60)).padStart(2, '0');
+    const s = String(elapsed % 60).padStart(2, '0');
+    recordingTimeEl.textContent = `${m}:${s}`;
+  }
+
+  // State Management & UI Updates
+  function setState(newState) {
+    currentState = newState;
+
+    // Reset all visibility
+    recordBtn.classList.add('hidden');
+    playBtn.classList.add('hidden');
+    rewindStartBtn.classList.add('hidden');
+    discardBtn.classList.add('hidden');
+    downloadBtn.classList.add('hidden');
+    youtubeBtn.classList.add('hidden');
+    editBtn.classList.add('hidden');
+    editingTools.classList.add('hidden');
+    liveVideo.classList.add('hidden');
+    playbackVideo.classList.add('hidden');
+    recordingIndicator.classList.add('hidden');
+    stateOverlay.classList.add('hidden');
+    seekbarRow.classList.add('hidden');
+
+    if (newState === STATE.IDLE) {
+      recordBtn.classList.remove('hidden');
+      recordBtn.classList.remove('recording');
+      recordBtn.setAttribute('aria-label', 'Start Recording');
+      clearInterval(recordingTimer);
+      recordingTimeEl.textContent = '00:00';
+      showOverlay('Ready to Practice');
+      updatePreviewUI();
+
+      if (mediaStream) {
+        setupAudioLevelMeter(mediaStream);
+      }
+
+    } else if (newState === STATE.RECORDING) {
+      liveVideo.classList.remove('hidden');
+      recordBtn.classList.remove('hidden');
+      recordBtn.classList.add('recording');
+      recordBtn.setAttribute('aria-label', 'Stop Recording');
+      recordingIndicator.classList.remove('hidden');
+
+      recordingStartTime = Date.now();
+      updateTimer();
+      recordingTimer = setInterval(updateTimer, 1000);
+
+    } else if (newState === STATE.PLAYBACK) {
+      playbackVideo.classList.remove('hidden');
+      playBtn.classList.remove('hidden');
+      rewindStartBtn.classList.remove('hidden');
+      discardBtn.classList.remove('hidden');
+      downloadBtn.classList.remove('hidden');
+
+      // YouTube GATING: Only show if enabled
+      if (YOUTUBE_UPLOAD_ENABLED) {
+        youtubeBtn.classList.remove('hidden');
+      }
+
+      editBtn.classList.remove('hidden');
+      editingTools.classList.remove('hidden');
+      editBtn.setAttribute('aria-expanded', 'false');
+      editBtn.innerHTML = EDIT_ICON;
+      editingPanel.hidden = true;
+      editingTools.classList.remove('editing-tools--expanded');
+      playBtn.innerHTML = '<svg width="24" height="24" fill="currentColor" viewBox="0 0 24 24"><path d="M5 3l14 9-14 9V3z"/></svg>';
+      seekbarRow.classList.remove('hidden');
+      clearInterval(recordingTimer);
+
+      // Release camera and microphone stream to save battery
+      releaseMediaStream();
+    }
+
+    // Ensure preview UI (like 'Pause Preview' button) updates for all states
+    updatePreviewUI();
+
+    // Update device status overlay
+    updateDeviceOverlayDisplay();
+  }
+
+  function showOverlay(text, persistent = false) {
+    stateText.textContent = text;
+    stateOverlay.classList.remove('hidden');
+    if (videoContainer) videoContainer.classList.remove('ready-dismissed');
+    if (!persistent) {
+      setTimeout(() => {
+        stateOverlay.classList.add('hidden');
+        if (videoContainer) videoContainer.classList.add('ready-dismissed');
+      }, 2000);
+    }
+  }
+
+  function showSkipIndicator(el) {
+    el.classList.remove('show');
+    void el.offsetWidth; // force reflow
+    el.classList.add('show');
+
+    if (el._skipTimeout) clearTimeout(el._skipTimeout);
+    el._skipTimeout = setTimeout(() => {
+      el.classList.remove('show');
+    }, 500);
+  }
+
+
+  // --- YouTube upload ---
+  async function startYoutubeUpload() {
+    if (!objectUrl) {
+      console.warn('YouTube upload: no video to upload.');
+      return;
+    }
+
+    if (!accessToken) {
+      console.warn('YouTube upload: no access token — user not signed in.');
+      youtubeUploadBtn.textContent = 'Signing in...';
+      youtubeUploadBtn.disabled = true;
+      requestLogin();
+      return;
+    }
+
+    const title = (youtubeTitleInput.value || 'Practice recording').trim();
+    const privacy = youtubePrivacySelect.value;
+
+    isUploading = true;
+    youtubeUploadBtn.disabled = true;
+    youtubeStatusEl.className = 'youtube-status';
+    youtubeStatusEl.textContent = 'Preparing your video...';
+
+    if (youtubeProgressContainer) {
+      youtubeProgressContainer.classList.remove('hidden');
+      youtubeProgressBar.style.width = '0%';
+    }
+
+    try {
+      const res = await fetch(objectUrl);
+      const blob = await res.blob();
+      const mimeType = recordedFormat === 'mp4' ? 'video/mp4' : 'video/webm';
+      const uploadResult = await uploadVideoToYouTube(accessToken, blob, mimeType, title, privacy);
+      const videoId = uploadResult && uploadResult.id;
+      if (videoId && youtubeLinkContainer && youtubeVideoLink) {
+        const videoUrl = `https://www.youtube.com/watch?v=${videoId}`;
+        youtubeVideoLink.href = videoUrl;
+        youtubeVideoLink.textContent = videoUrl;
+        youtubeLinkContainer.classList.remove('hidden');
+      } else if (youtubeLinkContainer) {
+        youtubeLinkContainer.classList.add('hidden');
+      }
+
+      // Switch to success view
+      youtubeFormView.classList.add('hidden');
+      youtubeSuccessView.classList.remove('hidden');
+    } catch (err) {
+      console.error('YouTube upload failed:', err);
+      // Detect expired / invalid token (401)
+      if (err.message && err.message.includes('401')) {
+        handleSignOut();
+        youtubeStatusEl.className = 'youtube-status youtube-status--error';
+        youtubeStatusEl.textContent = 'Your session expired. Please sign in again from Settings.';
+      } else {
+        youtubeStatusEl.className = 'youtube-status youtube-status--error';
+        youtubeStatusEl.textContent = 'Upload failed. Please try again.';
+      }
+    } finally {
+      isUploading = false;
+      youtubeUploadBtn.disabled = false;
+      if (youtubeProgressContainer) youtubeProgressContainer.classList.add('hidden');
+    }
+  }
+
+  // Prevent accidental tab closing during upload
+  window.addEventListener('beforeunload', (e) => {
+    if (isUploading) {
+      e.preventDefault();
+      e.returnValue = ''; // Browsers show their own generic confirmation message
     }
   });
-}
 
-function requestLogin() {
-  const state = Math.random().toString(36).substring(2, 15);
-  sessionStorage.setItem('pm-oauth-state', state);
-  if (tokenClient) {
-    tokenClient.requestAccessToken({ state: state });
-  } else {
-    initGoogleLogin();
+  async function uploadVideoToYouTube(accessToken, blob, mimeType, title, privacyStatus) {
+    console.log('--- Starting YouTube Chunked Upload ---');
+    const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+    const proxyUrl = isLocal ? '/api/youtube-upload' : '/.netlify/functions/youtube-upload';
+    const CHUNK_SIZE = 4 * 1024 * 1024; // 4MB per chunk
+
+    // --- Step 1: Initialize upload session ---
+    let uploadUrl;
+    try {
+      console.log('Step 1: Initializing upload session via', proxyUrl);
+      const initRes = await fetch(proxyUrl, {
+        method: 'POST',
+        headers: {
+          'Authorization': 'Bearer ' + accessToken,
+          'Content-Type': mimeType,
+          'X-Title': title,
+          'X-Privacy': privacyStatus,
+          'X-Total-Size': String(blob.size)
+        }
+        // No body on init — just request the session URL
+      });
+
+      const initText = await initRes.text();
+      if (!initRes.ok) throw new Error(`Step 1 failed (${initRes.status}): ${initText}`);
+
+      const data = JSON.parse(initText);
+      uploadUrl = data.uploadUrl;
+      if (!uploadUrl) {
+        // Local server handled the full upload
+        console.log('Upload completed by local server.');
+        return data;
+      }
+      console.log('Step 1 success: Got upload URL.');
+    } catch (err) {
+      throw new Error(`Init failed: ${err.message}`);
+    }
+
+    // --- Step 2: Send chunks through the proxy ---
+    const totalSize = blob.size;
+    const totalChunks = Math.ceil(totalSize / CHUNK_SIZE);
+    console.log(`Step 2: Uploading ${totalChunks} chunk(s) via proxy...`);
+
+    for (let i = 0; i < totalChunks; i++) {
+      const start = i * CHUNK_SIZE;
+      const end = Math.min(start + CHUNK_SIZE, totalSize);
+      const chunk = blob.slice(start, end);
+      const chunkNum = i + 1;
+
+      console.log(`  Chunk ${chunkNum}/${totalChunks}: bytes ${start}–${end - 1}`);
+      const percent = Math.round((end / totalSize) * 100);
+      youtubeStatusEl.textContent = `Uploading... ${percent}%`;
+      if (youtubeProgressBar) youtubeProgressBar.style.width = `${percent}%`;
+
+      let chunkRes;
+      try {
+        const res = await fetch(proxyUrl, {
+          method: 'POST',
+          headers: {
+            'Authorization': 'Bearer ' + accessToken,
+            'Content-Type': mimeType,
+            'X-Upload-Url': uploadUrl,
+            'X-Chunk-Offset': String(start),
+            'X-Total-Size': String(totalSize)
+          },
+          body: chunk
+        });
+
+        const resText = await res.text();
+        if (!res.ok) throw new Error(`Chunk ${chunkNum} failed (${res.status}): ${resText}`);
+
+        chunkRes = JSON.parse(resText);
+        console.log(`  Chunk ${chunkNum} result:`, chunkRes.status, chunkRes.range || '');
+      } catch (err) {
+        throw new Error(`Upload failed at chunk ${chunkNum}: ${err.message}`);
+      }
+
+      // 200/201 means all done
+      if (chunkRes.status === 200 || chunkRes.status === 201) {
+        console.log('Upload complete!');
+        return chunkRes.body ? JSON.parse(chunkRes.body) : {};
+      }
+    }
+
+    return {};
+  }
+
+  function getSupportedMimeType(preferredFormat = 'mp4') {
+    let types = [];
+    if (preferredFormat === 'mp4') {
+      // Use explicit RFC 6381 H.264 profile/level + audio codec strings so browsers:
+      // 1. Encode in High/Main Profile (instead of defaulting to Constrained Baseline), and
+      // 2. Include an audio codec in codecs= so MediaRecorder does not reject audio+video streams.
+      types = [
+        'video/mp4;codecs=avc1.640034,mp4a.40.2', // H.264 High Profile L5.2 + AAC-LC (4K / high-bitrate 1080p)
+        'video/mp4;codecs=avc1.64002A,mp4a.40.2', // H.264 High Profile L4.2 + AAC-LC (1080p60)
+        'video/mp4;codecs=avc1.640028,mp4a.40.2', // H.264 High Profile L4.0 + AAC-LC (1080p30)
+        'video/mp4;codecs=avc1.4D4028,mp4a.40.2', // H.264 Main Profile L4.0 + AAC-LC
+        'video/mp4;codecs=avc1.42E01F,mp4a.40.2', // H.264 Baseline Profile L3.1 + AAC-LC
+        'video/mp4;codecs=avc1.64002A,opus',
+        'video/mp4;codecs=avc1.640028,opus',
+        'video/mp4;codecs=h264,mp4a.40.2',
+        'video/mp4;codecs=h264,aac',
+        'video/mp4;codecs=h264,opus',
+        'video/mp4'
+      ];
+    } else {
+      // webm preferred
+      types = [
+        'video/webm;codecs=vp9,opus',
+        'video/webm;codecs=vp8,opus',
+        'video/webm'
+      ];
+    }
+
+    for (const t of types) {
+      if (MediaRecorder.isTypeSupported(t)) return t;
+    }
+    return '';
+  }
+
+  // --- IndexedDB & Session Persistence (Safeguard) ---
+  const DB_NAME = 'PracticeMirrorDB';
+  const DB_VERSION = 1;
+  const STORE_NAME = 'recordings';
+
+  function openDB() {
+    return new Promise((resolve, reject) => {
+      const request = indexedDB.open(DB_NAME, DB_VERSION);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains(STORE_NAME)) {
+          db.createObjectStore(STORE_NAME);
+        }
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  async function saveVideoToSession(blob, format) {
+    try {
+      const db = await openDB();
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      store.put({ blob, format, timestamp: Date.now() }, 'current-video');
+      // Set localStorage flag so we know this session has a valid recording that survives restarts
+      localStorage.setItem('pm-has-recording', 'true');
+    } catch (err) {
+      console.warn('Failed to save video to IndexedDB:', err);
+    }
+  }
+
+  async function clearVideoFromSession() {
+    try {
+      localStorage.removeItem('pm-has-recording');
+      const db = await openDB();
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      tx.objectStore(STORE_NAME).delete('current-video');
+    } catch (err) {
+      console.warn('Failed to clear video from IndexedDB:', err);
+    }
+  }
+
+  async function checkAndRestoreSession() {
+    // If no recording flag exists, we don't need to do anything
+    if (!localStorage.getItem('pm-has-recording')) {
+      return;
+    }
+
+    try {
+      const db = await openDB();
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const data = await new Promise((resolve, reject) => {
+        const req = tx.objectStore(STORE_NAME).get('current-video');
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+
+      if (data && data.blob) {
+        recordedFormat = data.format;
+        if (objectUrl) URL.revokeObjectURL(objectUrl);
+        objectUrl = URL.createObjectURL(data.blob);
+
+        playbackVideo.src = objectUrl;
+        playbackVideo.load();
+        // Restore thumbnails
+        generateThumbnails(data.blob);
+
+        playbackVideo.onloadedmetadata = () => {
+          const dur = playbackVideo.duration;
+          trimStart.value = '0';
+          trimEnd.value = dur.toFixed(1);
+          trimEnd.max = dur;
+          updateTimelineFromInputs();
+          playbackVideo.onloadedmetadata = null;
+        };
+
+        setState(STATE.PLAYBACK);
+      }
+    } catch (err) {
+      console.warn('Failed to restore session from IndexedDB:', err);
+    }
+  }
+
+  // --- Authentication (Sign-in Gate) ---
+
+  let tokenClient = null;
+
+  function initGoogleLogin() {
+    if (typeof google === 'undefined' || !google.accounts || !google.accounts.oauth2) {
+      console.warn('Google Identity Services not loaded yet.');
+      return;
+    }
+
+    // Use injected ID or fallback to local window global
+    const clientId = (GOOGLE_CLIENT_ID && !GOOGLE_CLIENT_ID.startsWith('__'))
+      ? GOOGLE_CLIENT_ID
+      : (typeof window !== 'undefined' && window.__GOOGLE_CLIENT_ID__) ? window.__GOOGLE_CLIENT_ID__ : '';
+
+    if (!clientId) {
+      console.warn('Google Client ID is missing. YouTube upload features will be disabled.');
+      return;
+    }
+
+    console.log('Initializing Google Login with Client ID:', clientId);
+
+    tokenClient = google.accounts.oauth2.initTokenClient({
+      client_id: clientId,
+      scope: 'openid profile email https://www.googleapis.com/auth/youtube.upload',
+      include_granted_scopes: false,
+      callback: handleTokenResponse,
+      error_callback: (err) => {
+        console.error('Auth error:', err);
+        showOverlay('Authentication failed. Please try again.');
+      }
+    });
+  }
+
+  function requestLogin() {
+    const state = Math.random().toString(36).substring(2, 15);
+    sessionStorage.setItem('pm-oauth-state', state);
     if (tokenClient) {
       tokenClient.requestAccessToken({ state: state });
     } else {
-      console.error('Google login failed: tokenClient could not be initialized.');
-      showOverlay('Authentication initialization failed.');
-      updateAuthUI(); // Reset button text
+      initGoogleLogin();
+      if (tokenClient) {
+        tokenClient.requestAccessToken({ state: state });
+      } else {
+        console.error('Google login failed: tokenClient could not be initialized.');
+        showOverlay('Authentication initialization failed.');
+        updateAuthUI(); // Reset button text
+      }
     }
   }
-}
 
-async function handleTokenResponse(response) {
-  if (response.error !== undefined) {
-    console.error('Token error:', response.error);
-    return;
-  }
-
-  const savedState = sessionStorage.getItem('pm-oauth-state');
-  if (!response.state || response.state !== savedState) {
-    console.error('OAuth state mismatch. Possible CSRF attack.');
-    showOverlay('Authentication security check failed.');
-    return;
-  }
-
-  accessToken = response.access_token;
-
-  try {
-    // Fetch user info from Google's UserInfo API
-    const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
-      headers: { 'Authorization': `Bearer ${accessToken}` }
-    });
-
-    if (!res.ok) throw new Error('Failed to fetch user info');
-
-    const payload = await res.json();
-    userProfile = {
-      name: payload.name,
-      email: payload.email,
-      picture: payload.picture
-    };
-
-    // Persist profile in localStorage, token in sessionStorage
-    localStorage.setItem('pm-user-profile', JSON.stringify(userProfile));
-    localStorage.setItem('pm-login-timestamp', String(Date.now()));
-    sessionStorage.setItem('pm-access-token', accessToken);
-
-    updateAuthUI();
-
-    // Auto-resume upload if we were waiting for login in the YouTube modal
-    if (!youtubeModal.classList.contains('hidden') && currentState === STATE.PLAYBACK) {
-      startYoutubeUpload();
-    } else if (currentState === STATE.PLAYBACK) {
-      setState(STATE.PLAYBACK);
+  async function handleTokenResponse(response) {
+    if (response.error !== undefined) {
+      console.error('Token error:', response.error);
+      return;
     }
-  } catch (err) {
-    console.error('Error handling login:', err);
-  }
-}
 
-function checkAndRestoreAuth() {
-  const savedProfile = localStorage.getItem('pm-user-profile');
-  const savedToken = sessionStorage.getItem('pm-access-token');
-  const loginTime = parseInt(localStorage.getItem('pm-login-timestamp') || '0', 10);
-  const isExpired = !loginTime || (Date.now() - loginTime > 55 * 60 * 1000);
+    const savedState = sessionStorage.getItem('pm-oauth-state');
+    if (!response.state || response.state !== savedState) {
+      console.error('OAuth state mismatch. Possible CSRF attack.');
+      showOverlay('Authentication security check failed.');
+      return;
+    }
 
-  if (savedProfile) {
+    accessToken = response.access_token;
+
     try {
-      userProfile = JSON.parse(savedProfile);
+      // Fetch user info from Google's UserInfo API
+      const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+        headers: { 'Authorization': `Bearer ${accessToken}` }
+      });
+
+      if (!res.ok) throw new Error('Failed to fetch user info');
+
+      const payload = await res.json();
+      userProfile = {
+        name: payload.name,
+        email: payload.email,
+        picture: payload.picture
+      };
+
+      // Persist profile in localStorage, token in sessionStorage
+      localStorage.setItem('pm-user-profile', JSON.stringify(userProfile));
+      localStorage.setItem('pm-login-timestamp', String(Date.now()));
+      sessionStorage.setItem('pm-access-token', accessToken);
+
       updateAuthUI();
 
-      if (savedToken && !isExpired) {
-        accessToken = savedToken;
-      } else {
-        // We have a profile but token is missing or expired.
-        // Try silent refresh if Google script is loaded.
-        setTimeout(() => {
-          if (tokenClient) silentTokenRefresh();
-        }, 1000);
+      // Auto-resume upload if we were waiting for login in the YouTube modal
+      if (!youtubeModal.classList.contains('hidden') && currentState === STATE.PLAYBACK) {
+        startYoutubeUpload();
+      } else if (currentState === STATE.PLAYBACK) {
+        setState(STATE.PLAYBACK);
       }
-    } catch (e) {
-      handleSignOut();
+    } catch (err) {
+      console.error('Error handling login:', err);
     }
   }
-}
 
-function silentTokenRefresh() {
-  if (tokenClient && userProfile) {
-    console.log('--- Attempting Silent Token Refresh ---');
-    tokenClient.requestAccessToken({ prompt: '' });
-  }
-}
+  function checkAndRestoreAuth() {
+    const savedProfile = localStorage.getItem('pm-user-profile');
+    const savedToken = sessionStorage.getItem('pm-access-token');
+    const loginTime = parseInt(localStorage.getItem('pm-login-timestamp') || '0', 10);
+    const isExpired = !loginTime || (Date.now() - loginTime > 55 * 60 * 1000);
 
-function updateAuthUI() {
-  if (userProfile) {
-    authUnlogged.classList.add('hidden');
-    authLogged.classList.remove('hidden');
-    userName.textContent = userProfile.name;
-    userEmail.textContent = userProfile.email;
-    userPhoto.src = userProfile.picture;
-    // Update the upload button to reflect signed-in state
-    if (youtubeUploadBtn) {
-      youtubeUploadBtn.textContent = 'Upload to YouTube';
-    }
-  } else {
-    authUnlogged.classList.remove('hidden');
-    authLogged.classList.add('hidden');
-    if (youtubeUploadBtn) {
-      youtubeUploadBtn.textContent = 'Sign in & Upload';
-    }
-  }
-}
+    if (savedProfile) {
+      try {
+        userProfile = JSON.parse(savedProfile);
+        updateAuthUI();
 
-function handleSignOut() {
-  userProfile = null;
-  accessToken = null;
-  localStorage.removeItem('pm-user-profile');
-  localStorage.removeItem('pm-login-timestamp');
-  sessionStorage.removeItem('pm-access-token');
-  updateAuthUI();
-
-  // Hide YouTube button if currently visible
-  if (currentState === STATE.PLAYBACK) {
-    setState(STATE.PLAYBACK);
-  }
-}
-
-function syncSelectorsToActiveStream() {
-  if (!mediaStream) return;
-  const videoTrack = mediaStream.getVideoTracks()[0];
-  const audioTrack = mediaStream.getAudioTracks()[0];
-  const activeVideoId = videoTrack?.getSettings()?.deviceId;
-  const activeAudioId = audioTrack?.getSettings()?.deviceId;
-
-  if (activeVideoId && cameraSelect && cameraSelect.value !== activeVideoId) {
-    if (Array.from(cameraSelect.options).some(opt => opt.value === activeVideoId)) {
-      cameraSelect.value = activeVideoId;
-    }
-  }
-  if (activeAudioId && micSelect && micSelect.value !== activeAudioId) {
-    if (Array.from(micSelect.options).some(opt => opt.value === activeAudioId)) {
-      micSelect.value = activeAudioId;
-    }
-  }
-}
-
-// --- Device & Audio Level Overlay Logic ---
-
-function setupDraggableDeviceOverlay() {
-  const overlay = document.getElementById('device-status-overlay');
-  const container = document.getElementById('video-container');
-  if (!overlay || !container) return;
-
-  let isDragging = false;
-  let startX = 0;
-  let startY = 0;
-  let initialLeft = 0;
-  let initialTop = 0;
-
-  // Restore saved position if valid
-  const restoreSavedPosition = () => {
-    const savedPos = localStorage.getItem('pm-device-overlay-pos');
-    if (!savedPos) return;
-    try {
-      const { leftPct, topPct } = JSON.parse(savedPos);
-      if (typeof leftPct === 'number' && typeof topPct === 'number') {
-        overlay.style.left = `${leftPct}%`;
-        overlay.style.top = `${topPct}%`;
-        overlay.style.right = 'auto';
-        overlay.style.bottom = 'auto';
+        if (savedToken && !isExpired) {
+          accessToken = savedToken;
+        } else {
+          // We have a profile but token is missing or expired.
+          // Try silent refresh if Google script is loaded.
+          setTimeout(() => {
+            if (tokenClient) silentTokenRefresh();
+          }, 1000);
+        }
+      } catch (e) {
+        handleSignOut();
       }
-    } catch (e) {
-      console.warn('Could not restore device overlay position:', e);
     }
-  };
+  }
 
-  restoreSavedPosition();
-
-  const onPointerDown = (e) => {
-    if (e.button !== undefined && e.button !== 0) return;
-
-    const containerRect = container.getBoundingClientRect();
-    const overlayRect = overlay.getBoundingClientRect();
-
-    isDragging = true;
-    startX = e.clientX;
-    startY = e.clientY;
-    initialLeft = overlayRect.left - containerRect.left;
-    initialTop = overlayRect.top - containerRect.top;
-
-    overlay.classList.add('is-dragging');
-    try {
-      overlay.setPointerCapture(e.pointerId);
-    } catch (_) { }
-    e.preventDefault();
-  };
-
-  const onPointerMove = (e) => {
-    if (!isDragging) return;
-
-    const dx = e.clientX - startX;
-    const dy = e.clientY - startY;
-
-    const containerRect = container.getBoundingClientRect();
-    const overlayRect = overlay.getBoundingClientRect();
-
-    const maxLeft = Math.max(0, containerRect.width - overlayRect.width);
-    const maxTop = Math.max(0, containerRect.height - overlayRect.height);
-
-    const newLeft = Math.max(0, Math.min(maxLeft, initialLeft + dx));
-    const newTop = Math.max(0, Math.min(maxTop, initialTop + dy));
-
-    overlay.style.left = `${newLeft}px`;
-    overlay.style.top = `${newTop}px`;
-    overlay.style.right = 'auto';
-    overlay.style.bottom = 'auto';
-  };
-
-  const onPointerUp = (e) => {
-    if (!isDragging) return;
-    isDragging = false;
-    overlay.classList.remove('is-dragging');
-    try {
-      overlay.releasePointerCapture(e.pointerId);
-    } catch (_) { }
-
-    const containerRect = container.getBoundingClientRect();
-    const overlayRect = overlay.getBoundingClientRect();
-    const curLeft = overlayRect.left - containerRect.left;
-    const curTop = overlayRect.top - containerRect.top;
-
-    if (containerRect.width > 0 && containerRect.height > 0) {
-      const leftPct = Math.max(0, Math.min(95, (curLeft / containerRect.width) * 100));
-      const topPct = Math.max(0, Math.min(95, (curTop / containerRect.height) * 100));
-      overlay.style.left = `${leftPct.toFixed(2)}%`;
-      overlay.style.top = `${topPct.toFixed(2)}%`;
-      localStorage.setItem('pm-device-overlay-pos', JSON.stringify({ leftPct, topPct }));
+  function silentTokenRefresh() {
+    if (tokenClient && userProfile) {
+      console.log('--- Attempting Silent Token Refresh ---');
+      tokenClient.requestAccessToken({ prompt: '' });
     }
-  };
+  }
 
-  // Double-click to reset to default top-right position
-  overlay.addEventListener('dblclick', (e) => {
-    e.stopPropagation();
-    overlay.style.left = '';
-    overlay.style.top = '';
-    overlay.style.right = '';
-    overlay.style.bottom = '';
-    localStorage.removeItem('pm-device-overlay-pos');
-  });
+  function updateAuthUI() {
+    if (userProfile) {
+      authUnlogged.classList.add('hidden');
+      authLogged.classList.remove('hidden');
+      userName.textContent = userProfile.name;
+      userEmail.textContent = userProfile.email;
+      userPhoto.src = userProfile.picture;
+      // Update the upload button to reflect signed-in state
+      if (youtubeUploadBtn) {
+        youtubeUploadBtn.textContent = 'Upload to YouTube';
+      }
+    } else {
+      authUnlogged.classList.remove('hidden');
+      authLogged.classList.add('hidden');
+      if (youtubeUploadBtn) {
+        youtubeUploadBtn.textContent = 'Sign in & Upload';
+      }
+    }
+  }
 
-  // Keep overlay inside container on window resize
-  window.addEventListener('resize', () => {
-    if (overlay.style.left && overlay.style.left.endsWith('%')) {
+  function handleSignOut() {
+    userProfile = null;
+    accessToken = null;
+    localStorage.removeItem('pm-user-profile');
+    localStorage.removeItem('pm-login-timestamp');
+    sessionStorage.removeItem('pm-access-token');
+    updateAuthUI();
+
+    // Hide YouTube button if currently visible
+    if (currentState === STATE.PLAYBACK) {
+      setState(STATE.PLAYBACK);
+    }
+  }
+
+  function syncSelectorsToActiveStream() {
+    if (!mediaStream) return;
+    const videoTrack = mediaStream.getVideoTracks()[0];
+    const audioTrack = mediaStream.getAudioTracks()[0];
+    const activeVideoId = videoTrack?.getSettings()?.deviceId;
+    const activeAudioId = audioTrack?.getSettings()?.deviceId;
+
+    if (activeVideoId && cameraSelect && cameraSelect.value !== activeVideoId) {
+      if (Array.from(cameraSelect.options).some(opt => opt.value === activeVideoId)) {
+        cameraSelect.value = activeVideoId;
+      }
+    }
+    if (activeAudioId && micSelect && micSelect.value !== activeAudioId) {
+      if (Array.from(micSelect.options).some(opt => opt.value === activeAudioId)) {
+        micSelect.value = activeAudioId;
+      }
+    }
+  }
+
+  // --- Device & Audio Level Overlay Logic ---
+
+  function setupDraggableDeviceOverlay() {
+    const overlay = document.getElementById('device-status-overlay');
+    const container = document.getElementById('video-container');
+    if (!overlay || !container) return;
+
+    let isDragging = false;
+    let startX = 0;
+    let startY = 0;
+    let initialLeft = 0;
+    let initialTop = 0;
+
+    // Restore saved position if valid
+    const restoreSavedPosition = () => {
+      const savedPos = localStorage.getItem('pm-device-overlay-pos');
+      if (!savedPos) return;
+      try {
+        const { leftPct, topPct } = JSON.parse(savedPos);
+        if (typeof leftPct === 'number' && typeof topPct === 'number') {
+          overlay.style.left = `${leftPct}%`;
+          overlay.style.top = `${topPct}%`;
+          overlay.style.right = 'auto';
+          overlay.style.bottom = 'auto';
+        }
+      } catch (e) {
+        console.warn('Could not restore device overlay position:', e);
+      }
+    };
+
+    restoreSavedPosition();
+
+    const onPointerDown = (e) => {
+      if (e.button !== undefined && e.button !== 0) return;
+
       const containerRect = container.getBoundingClientRect();
       const overlayRect = overlay.getBoundingClientRect();
-      if (containerRect.width === 0 || containerRect.height === 0) return;
+
+      isDragging = true;
+      startX = e.clientX;
+      startY = e.clientY;
+      initialLeft = overlayRect.left - containerRect.left;
+      initialTop = overlayRect.top - containerRect.top;
+
+      overlay.classList.add('is-dragging');
+      try {
+        overlay.setPointerCapture(e.pointerId);
+      } catch (_) { }
+      e.preventDefault();
+    };
+
+    const onPointerMove = (e) => {
+      if (!isDragging) return;
+
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+
+      const containerRect = container.getBoundingClientRect();
+      const overlayRect = overlay.getBoundingClientRect();
 
       const maxLeft = Math.max(0, containerRect.width - overlayRect.width);
       const maxTop = Math.max(0, containerRect.height - overlayRect.height);
+
+      const newLeft = Math.max(0, Math.min(maxLeft, initialLeft + dx));
+      const newTop = Math.max(0, Math.min(maxTop, initialTop + dy));
+
+      overlay.style.left = `${newLeft}px`;
+      overlay.style.top = `${newTop}px`;
+      overlay.style.right = 'auto';
+      overlay.style.bottom = 'auto';
+    };
+
+    const onPointerUp = (e) => {
+      if (!isDragging) return;
+      isDragging = false;
+      overlay.classList.remove('is-dragging');
+      try {
+        overlay.releasePointerCapture(e.pointerId);
+      } catch (_) { }
+
+      const containerRect = container.getBoundingClientRect();
+      const overlayRect = overlay.getBoundingClientRect();
       const curLeft = overlayRect.left - containerRect.left;
       const curTop = overlayRect.top - containerRect.top;
 
-      if (curLeft > maxLeft || curTop > maxTop) {
-        const clampedLeft = Math.max(0, Math.min(maxLeft, curLeft));
-        const clampedTop = Math.max(0, Math.min(maxTop, curTop));
-        const leftPct = (clampedLeft / containerRect.width) * 100;
-        const topPct = (clampedTop / containerRect.height) * 100;
+      if (containerRect.width > 0 && containerRect.height > 0) {
+        const leftPct = Math.max(0, Math.min(95, (curLeft / containerRect.width) * 100));
+        const topPct = Math.max(0, Math.min(95, (curTop / containerRect.height) * 100));
         overlay.style.left = `${leftPct.toFixed(2)}%`;
         overlay.style.top = `${topPct.toFixed(2)}%`;
+        localStorage.setItem('pm-device-overlay-pos', JSON.stringify({ leftPct, topPct }));
       }
-    }
-  });
-
-  overlay.addEventListener('pointerdown', onPointerDown);
-  overlay.addEventListener('pointermove', onPointerMove);
-  overlay.addEventListener('pointerup', onPointerUp);
-  overlay.addEventListener('pointercancel', onPointerUp);
-}
-
-function updateDeviceOverlayDisplay() {
-  const overlay = document.getElementById('device-status-overlay');
-  if (!overlay) return;
-
-  const hasStream = !!mediaStream;
-  const isIdleOrRecording = currentState === STATE.IDLE || currentState === STATE.RECORDING;
-
-  if (hasStream && isIdleOrRecording) {
-    overlay.classList.remove('hidden');
-
-    // Update camera name
-    const cameraNameEl = document.getElementById('active-camera-name');
-    if (cameraNameEl && cameraSelect) {
-      const activeCameraLabel = cameraSelect.options[cameraSelect.selectedIndex]?.text || 'Default Camera';
-      cameraNameEl.textContent = activeCameraLabel;
-    }
-
-    // Update mic name
-    const micNameEl = document.getElementById('active-mic-name');
-    if (micNameEl && micSelect) {
-      const activeMicLabel = micSelect.options[micSelect.selectedIndex]?.text || 'Default Microphone';
-      micNameEl.textContent = activeMicLabel;
-    }
-  } else {
-    overlay.classList.add('hidden');
-  }
-}
-
-function setupAudioLevelMeter(stream) {
-  // Clean up any existing analyzer loop
-  cleanupAudioLevelMeter();
-
-  if (!stream) return;
-  const audioTracks = stream.getAudioTracks();
-  if (audioTracks.length === 0) {
-    console.warn('Audio level visualizer: No audio tracks in active mediaStream.');
-    const micInfoEl = document.getElementById('active-mic-info');
-    if (micInfoEl) micInfoEl.style.color = 'var(--danger-color)';
-    updateAudioMeterUI(0, false);
-    return;
-  }
-
-  const micInfoEl = document.getElementById('active-mic-info');
-  if (micInfoEl) micInfoEl.style.color = '';
-
-  try {
-    // Create or restore AudioContext
-    if (!audioCtx || audioCtx.state === 'closed') {
-      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-      audioCtx = new AudioContextClass({ latencyHint: 'interactive' });
-    }
-
-    analyserNode = audioCtx.createAnalyser();
-    analyserNode.fftSize = 512;
-    analyserNode.smoothingTimeConstant = 0.2;
-    const bufferLength = analyserNode.frequencyBinCount;
-    const dataArray = new Uint8Array(bufferLength);
-
-    audioSourceNode = audioCtx.createMediaStreamSource(stream);
-    gainNode = audioCtx.createGain();
-    gainNode.gain.setValueAtTime(currentMicGain, audioCtx.currentTime);
-
-    audioDestinationNode = audioCtx.createMediaStreamDestination();
-
-    // Connect graph:
-    // audioSourceNode -> gainNode -> audioDestinationNode (for recording)
-    //                             -> analyserNode (for metering & peak detection)
-    audioSourceNode.connect(gainNode);
-    gainNode.connect(audioDestinationNode);
-    gainNode.connect(analyserNode);
-
-    // Auto-resume AudioContext if suspended (browser autoplay policy)
-    if (audioCtx.state === 'suspended') {
-      // Try immediate resume first
-      audioCtx.resume().catch(() => { });
-
-      const resumeContext = () => {
-        if (audioCtx && audioCtx.state === 'suspended') {
-          audioCtx.resume().then(() => {
-            console.log('AudioContext successfully resumed on gesture.');
-          });
-        }
-        ['click', 'touchstart', 'mousedown', 'keydown'].forEach(evt => {
-          window.removeEventListener(evt, resumeContext);
-        });
-      };
-      ['click', 'touchstart', 'mousedown', 'keydown'].forEach(evt => {
-        window.addEventListener(evt, resumeContext, { passive: true });
-      });
-    }
-
-    let lastDrawTime = 0;
-    const fpsInterval = 1000 / 30; // Throttle to 30 FPS
-
-    const drawMeter = (timestamp) => {
-      // Loop stops if we switch to playback, stop the stream, or analyzer is removed
-      if (currentState === STATE.PLAYBACK || !mediaStream || !analyserNode) {
-        updateAudioMeterUI(0, false);
-        return;
-      }
-
-      audioLevelAnimationId = requestAnimationFrame(drawMeter);
-
-      if (!timestamp) timestamp = performance.now();
-      const elapsed = timestamp - lastDrawTime;
-
-      if (elapsed < fpsInterval) {
-        return;
-      }
-      lastDrawTime = timestamp - (elapsed % fpsInterval);
-
-      analyserNode.getByteTimeDomainData(dataArray);
-
-      let sum = 0;
-      let peak = 0;
-      for (let i = 0; i < bufferLength; i++) {
-        const sample = (dataArray[i] - 128) / 128; // -1.0 to 1.0
-        const absSample = Math.abs(sample);
-        if (absSample > peak) peak = absSample;
-        sum += sample * sample;
-      }
-      const rms = Math.sqrt(sum / bufferLength);
-
-      // Music dynamic range dBFS mapping (-48 dBFS to 0 dBFS)
-      const db = rms > 0.0001 ? 20 * Math.log10(rms) : -60;
-      const percent = Math.min(100, Math.max(0, Math.round(((db + 48) / 48) * 100)));
-
-      // True peak clipping threshold (>= -0.2 dBFS is ~0.98)
-      const isClipping = peak >= 0.98;
-      updateAudioMeterUI(percent, isClipping);
     };
 
-    drawMeter();
-  } catch (err) {
-    console.warn('Could not initialize audio level visualizer:', err);
-  }
-}
+    // Double-click to reset to default top-right position
+    overlay.addEventListener('dblclick', (e) => {
+      e.stopPropagation();
+      overlay.style.left = '';
+      overlay.style.top = '';
+      overlay.style.right = '';
+      overlay.style.bottom = '';
+      localStorage.removeItem('pm-device-overlay-pos');
+    });
 
-function cleanupAudioLevelMeter() {
-  if (audioLevelAnimationId) {
-    cancelAnimationFrame(audioLevelAnimationId);
-    audioLevelAnimationId = null;
-  }
-  if (audioSourceNode) {
-    try {
-      audioSourceNode.disconnect();
-    } catch (e) { }
-    audioSourceNode = null;
-  }
-  if (gainNode) {
-    try {
-      gainNode.disconnect();
-    } catch (e) { }
-    gainNode = null;
-  }
-  if (clipTimeoutId) {
-    clearTimeout(clipTimeoutId);
-    clipTimeoutId = null;
-  }
-  updateAudioMeterUI(0, false);
-}
+    // Keep overlay inside container on window resize
+    window.addEventListener('resize', () => {
+      if (overlay.style.left && overlay.style.left.endsWith('%')) {
+        const containerRect = container.getBoundingClientRect();
+        const overlayRect = overlay.getBoundingClientRect();
+        if (containerRect.width === 0 || containerRect.height === 0) return;
 
-function updateAudioMeterUI(percent, isClipping = false) {
-  const bar = document.getElementById('audio-level-bar');
-  const clipEl = document.getElementById('audio-clip-indicator');
-  if (!bar) return;
+        const maxLeft = Math.max(0, containerRect.width - overlayRect.width);
+        const maxTop = Math.max(0, containerRect.height - overlayRect.height);
+        const curLeft = overlayRect.left - containerRect.left;
+        const curTop = overlayRect.top - containerRect.top;
 
-  bar.style.width = `${percent}%`;
+        if (curLeft > maxLeft || curTop > maxTop) {
+          const clampedLeft = Math.max(0, Math.min(maxLeft, curLeft));
+          const clampedTop = Math.max(0, Math.min(maxTop, curTop));
+          const leftPct = (clampedLeft / containerRect.width) * 100;
+          const topPct = (clampedTop / containerRect.height) * 100;
+          overlay.style.left = `${leftPct.toFixed(2)}%`;
+          overlay.style.top = `${topPct.toFixed(2)}%`;
+        }
+      }
+    });
 
-  // Transition styles for material design
-  if (percent < 70) {
-    bar.style.backgroundColor = 'var(--success-color, #10b981)';
-    bar.style.boxShadow = '0 0 8px rgba(16, 185, 129, 0.4)';
-  } else if (percent < 88) {
-    bar.style.backgroundColor = '#fbbf24'; // beautiful material warning amber
-    bar.style.boxShadow = '0 0 8px rgba(251, 191, 36, 0.4)';
-  } else {
-    bar.style.backgroundColor = 'var(--danger-color, #ef4444)'; // beautiful material error red
-    bar.style.boxShadow = '0 0 10px rgba(239, 68, 68, 0.6)';
+    overlay.addEventListener('pointerdown', onPointerDown);
+    overlay.addEventListener('pointermove', onPointerMove);
+    overlay.addEventListener('pointerup', onPointerUp);
+    overlay.addEventListener('pointercancel', onPointerUp);
   }
 
-  if (clipEl) {
-    if (isClipping) {
-      clipEl.classList.add('is-clipping');
-      if (clipTimeoutId) clearTimeout(clipTimeoutId);
-      clipTimeoutId = setTimeout(() => {
-        clipEl.classList.remove('is-clipping');
-        clipTimeoutId = null;
-      }, 1500);
-    } else if (!clipTimeoutId) {
-      clipEl.classList.remove('is-clipping');
+  function updateDeviceOverlayDisplay() {
+    const overlay = document.getElementById('device-status-overlay');
+    if (!overlay) return;
+
+    const hasStream = !!mediaStream;
+    const isIdleOrRecording = currentState === STATE.IDLE || currentState === STATE.RECORDING;
+
+    if (hasStream && isIdleOrRecording) {
+      overlay.classList.remove('hidden');
+
+      // Update camera name
+      const cameraNameEl = document.getElementById('active-camera-name');
+      if (cameraNameEl && cameraSelect) {
+        const activeCameraLabel = cameraSelect.options[cameraSelect.selectedIndex]?.text || 'Default Camera';
+        cameraNameEl.textContent = activeCameraLabel;
+      }
+
+      // Update mic name
+      const micNameEl = document.getElementById('active-mic-name');
+      if (micNameEl && micSelect) {
+        const activeMicLabel = micSelect.options[micSelect.selectedIndex]?.text || 'Default Microphone';
+        micNameEl.textContent = activeMicLabel;
+      }
+    } else {
+      overlay.classList.add('hidden');
     }
   }
-}
 
-// Kick off
-document.addEventListener('DOMContentLoaded', init);
+  function setupAudioLevelMeter(stream) {
+    // Clean up any existing analyzer loop
+    cleanupAudioLevelMeter();
+
+    if (!stream) return;
+    const audioTracks = stream.getAudioTracks();
+    if (audioTracks.length === 0) {
+      console.warn('Audio level visualizer: No audio tracks in active mediaStream.');
+      const micInfoEl = document.getElementById('active-mic-info');
+      if (micInfoEl) micInfoEl.style.color = 'var(--danger-color)';
+      updateAudioMeterUI(0, false);
+      return;
+    }
+
+    const micInfoEl = document.getElementById('active-mic-info');
+    if (micInfoEl) micInfoEl.style.color = '';
+
+    try {
+      // Create or restore AudioContext
+      if (!audioCtx || audioCtx.state === 'closed') {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AudioContextClass({ latencyHint: 'interactive' });
+      }
+
+      analyserNode = audioCtx.createAnalyser();
+      analyserNode.fftSize = 512;
+      analyserNode.smoothingTimeConstant = 0.2;
+      const bufferLength = analyserNode.frequencyBinCount;
+      const dataArray = new Uint8Array(bufferLength);
+
+      audioSourceNode = audioCtx.createMediaStreamSource(stream);
+      gainNode = audioCtx.createGain();
+      gainNode.gain.setValueAtTime(currentMicGain, audioCtx.currentTime);
+
+      audioDestinationNode = audioCtx.createMediaStreamDestination();
+
+      // Connect graph:
+      // audioSourceNode -> gainNode -> audioDestinationNode (for recording)
+      //                             -> analyserNode (for metering & peak detection)
+      audioSourceNode.connect(gainNode);
+      gainNode.connect(audioDestinationNode);
+      gainNode.connect(analyserNode);
+
+      // Auto-resume AudioContext if suspended (browser autoplay policy)
+      if (audioCtx.state === 'suspended') {
+        // Try immediate resume first
+        audioCtx.resume().catch(() => { });
+
+        const resumeContext = () => {
+          if (audioCtx && audioCtx.state === 'suspended') {
+            audioCtx.resume().then(() => {
+              console.log('AudioContext successfully resumed on gesture.');
+            });
+          }
+          ['click', 'touchstart', 'mousedown', 'keydown'].forEach(evt => {
+            window.removeEventListener(evt, resumeContext);
+          });
+        };
+        ['click', 'touchstart', 'mousedown', 'keydown'].forEach(evt => {
+          window.addEventListener(evt, resumeContext, { passive: true });
+        });
+      }
+
+      let lastDrawTime = 0;
+      const fpsInterval = 1000 / 30; // Throttle to 30 FPS
+
+      const drawMeter = (timestamp) => {
+        // Loop stops if we switch to playback, stop the stream, or analyzer is removed
+        if (currentState === STATE.PLAYBACK || !mediaStream || !analyserNode) {
+          updateAudioMeterUI(0, false);
+          return;
+        }
+
+        audioLevelAnimationId = requestAnimationFrame(drawMeter);
+
+        if (!timestamp) timestamp = performance.now();
+        const elapsed = timestamp - lastDrawTime;
+
+        if (elapsed < fpsInterval) {
+          return;
+        }
+        lastDrawTime = timestamp - (elapsed % fpsInterval);
+
+        analyserNode.getByteTimeDomainData(dataArray);
+
+        let sum = 0;
+        let peak = 0;
+        for (let i = 0; i < bufferLength; i++) {
+          const sample = (dataArray[i] - 128) / 128; // -1.0 to 1.0
+          const absSample = Math.abs(sample);
+          if (absSample > peak) peak = absSample;
+          sum += sample * sample;
+        }
+        const rms = Math.sqrt(sum / bufferLength);
+
+        // Music dynamic range dBFS mapping (-48 dBFS to 0 dBFS)
+        const db = rms > 0.0001 ? 20 * Math.log10(rms) : -60;
+        const percent = Math.min(100, Math.max(0, Math.round(((db + 48) / 48) * 100)));
+
+        // True peak clipping threshold (>= -0.2 dBFS is ~0.98)
+        const isClipping = peak >= 0.98;
+        updateAudioMeterUI(percent, isClipping);
+      };
+
+      drawMeter();
+    } catch (err) {
+      console.warn('Could not initialize audio level visualizer:', err);
+    }
+  }
+
+  function cleanupAudioLevelMeter() {
+    if (audioLevelAnimationId) {
+      cancelAnimationFrame(audioLevelAnimationId);
+      audioLevelAnimationId = null;
+    }
+    if (audioSourceNode) {
+      try {
+        audioSourceNode.disconnect();
+      } catch (e) { }
+      audioSourceNode = null;
+    }
+    if (gainNode) {
+      try {
+        gainNode.disconnect();
+      } catch (e) { }
+      gainNode = null;
+    }
+    if (clipTimeoutId) {
+      clearTimeout(clipTimeoutId);
+      clipTimeoutId = null;
+    }
+    updateAudioMeterUI(0, false);
+  }
+
+  function updateAudioMeterUI(percent, isClipping = false) {
+    const bar = document.getElementById('audio-level-bar');
+    const clipEl = document.getElementById('audio-clip-indicator');
+    if (!bar) return;
+
+    bar.style.width = `${percent}%`;
+
+    // Transition styles for material design
+    if (percent < 70) {
+      bar.style.backgroundColor = 'var(--success-color, #10b981)';
+      bar.style.boxShadow = '0 0 8px rgba(16, 185, 129, 0.4)';
+    } else if (percent < 88) {
+      bar.style.backgroundColor = '#fbbf24'; // beautiful material warning amber
+      bar.style.boxShadow = '0 0 8px rgba(251, 191, 36, 0.4)';
+    } else {
+      bar.style.backgroundColor = 'var(--danger-color, #ef4444)'; // beautiful material error red
+      bar.style.boxShadow = '0 0 10px rgba(239, 68, 68, 0.6)';
+    }
+
+    if (clipEl) {
+      if (isClipping) {
+        clipEl.classList.add('is-clipping');
+        if (clipTimeoutId) clearTimeout(clipTimeoutId);
+        clipTimeoutId = setTimeout(() => {
+          clipEl.classList.remove('is-clipping');
+          clipTimeoutId = null;
+        }, 1500);
+      } else if (!clipTimeoutId) {
+        clipEl.classList.remove('is-clipping');
+      }
+    }
+  }
+
+  // Kick off
+  document.addEventListener('DOMContentLoaded', init);
