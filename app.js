@@ -45,6 +45,9 @@ const micSelect = document.getElementById('mic-select');
 const mirrorBtn = document.getElementById('mirror-btn');
 const mirrorSwitch = document.getElementById('mirror-switch');
 let isMirrored = false;
+const portraitBtn = document.getElementById('portrait-btn');
+const portraitSwitch = document.getElementById('portrait-switch');
+let isPortraitMode = false;
 const recordBtn = document.getElementById('record-btn');
 const recordCountdownEl = document.getElementById('record-countdown');
 let countdownTimeoutIds = [];
@@ -186,6 +189,8 @@ async function init() {
 
     const savedMirror = localStorage.getItem('pm-mirror');
     setMirrorMode(savedMirror === 'true', false);
+    const savedPortrait = localStorage.getItem('pm-portrait');
+    setPortraitMode(savedPortrait === 'true', false);
 
     // Try initial permissions with preferred devices (Razer Kiyo Pro / CM-15) or saved devices
     let preDevices = [];
@@ -569,6 +574,28 @@ function setMirrorMode(enabled, showToastNotification = false) {
   }
 }
 
+function setPortraitMode(enabled, showToastNotification = false) {
+  isPortraitMode = !!enabled;
+  localStorage.setItem('pm-portrait', isPortraitMode ? 'true' : 'false');
+
+  const appContainer = document.querySelector('.app-container');
+  if (appContainer) appContainer.classList.toggle('portrait-mode', isPortraitMode);
+  if (videoContainer) videoContainer.classList.toggle('portrait-mode', isPortraitMode);
+
+  if (portraitSwitch) portraitSwitch.checked = isPortraitMode;
+  if (portraitBtn) {
+    portraitBtn.classList.toggle('active', isPortraitMode);
+    portraitBtn.setAttribute('aria-pressed', String(isPortraitMode));
+    const label = isPortraitMode ? 'Vertical view: ON (V)' : 'Vertical view: OFF (V)';
+    portraitBtn.setAttribute('aria-label', label);
+    portraitBtn.setAttribute('title', label);
+  }
+
+  if (showToastNotification) {
+    showToast(isPortraitMode ? 'Vertical mirror view enabled' : 'Widescreen view enabled', 'info');
+  }
+}
+
 let previewRecoveryTimer = null;
 
 function releaseMediaStream() {
@@ -618,7 +645,7 @@ async function recoverStalledPreview() {
   const fallbackVideo = {
     width: { ideal: 1280 },
     height: { ideal: 720 },
-    frameRate: { ideal: 30 }
+    frameRate: { ideal: 60 }
   };
   if (videoSource) {
     fallbackVideo.deviceId = { exact: videoSource };
@@ -642,7 +669,12 @@ function attachLiveStream(stream, { allowRecovery = true } = {}) {
     previewRecoveryTimer = null;
   }
   mediaStream = stream;
+  const videoTrack = mediaStream.getVideoTracks()[0];
+  if (videoTrack && 'contentHint' in videoTrack) {
+    videoTrack.contentHint = 'motion';
+  }
   setState(STATE.IDLE);
+  liveVideo.disableRemotePlayback = true;
   liveVideo.srcObject = mediaStream;
   liveVideo.muted = true; // Avoid feedback loop
   liveVideo.play().catch(err => {
@@ -742,7 +774,7 @@ function getVideoConstraints(videoSourceId) {
   const videoConstraints = {
     width: widthConstraint,
     height: heightConstraint,
-    frameRate: { ideal: 30 },
+    frameRate: { ideal: resVal === '720' ? 60 : 30 },
     backgroundBlur: false // Explicitly request no background blur from the OS/Browser
   };
 
@@ -826,6 +858,18 @@ function setupEventListeners() {
   if (mirrorSwitch) {
     mirrorSwitch.addEventListener('change', () => {
       setMirrorMode(mirrorSwitch.checked, true);
+    });
+  }
+
+  if (portraitBtn) {
+    portraitBtn.addEventListener('click', () => {
+      setPortraitMode(!isPortraitMode, true);
+    });
+  }
+
+  if (portraitSwitch) {
+    portraitSwitch.addEventListener('change', () => {
+      setPortraitMode(portraitSwitch.checked, true);
     });
   }
 
@@ -913,6 +957,12 @@ function setupEventListeners() {
     if ((e.key === 'm' || e.key === 'M') && !e.metaKey && !e.ctrlKey && !e.altKey) {
       e.preventDefault();
       setMirrorMode(!isMirrored, true);
+      return;
+    }
+
+    if ((e.key === 'v' || e.key === 'V') && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      e.preventDefault();
+      setPortraitMode(!isPortraitMode, true);
       return;
     }
 
@@ -1006,6 +1056,68 @@ function setupEventListeners() {
   setupDraggableDeviceOverlay();
 }
 
+function playShutterSound() {
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) return Promise.resolve();
+
+  return new Promise(resolve => {
+    let ctx;
+    try {
+      ctx = new AudioCtx();
+      const now = ctx.currentTime;
+
+      // Short filtered noise burst for the subtle shutter blade click
+      const bufferSize = Math.floor(ctx.sampleRate * 0.045);
+      const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+      const output = noiseBuffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) {
+        output[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.25));
+      }
+
+      const noise = ctx.createBufferSource();
+      noise.buffer = noiseBuffer;
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(2400, now);
+      filter.Q.setValueAtTime(1.2, now);
+
+      const noiseGain = ctx.createGain();
+      noiseGain.gain.setValueAtTime(0.12, now);
+      noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+
+      noise.connect(filter);
+      filter.connect(noiseGain);
+      noiseGain.connect(ctx.destination);
+      noise.start(now);
+
+      // Soft low mechanical thud for the second shutter curtain
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(180, now + 0.02);
+      osc.frequency.exponentialRampToValueAtTime(75, now + 0.065);
+
+      const oscGain = ctx.createGain();
+      oscGain.gain.setValueAtTime(0.001, now);
+      oscGain.gain.setValueAtTime(0.08, now + 0.02);
+      oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+
+      osc.connect(oscGain);
+      oscGain.connect(ctx.destination);
+      osc.start(now + 0.02);
+      osc.stop(now + 0.075);
+
+      setTimeout(() => {
+        ctx.close().catch(() => {});
+        resolve();
+      }, 90);
+    } catch (e) {
+      if (ctx) ctx.close().catch(() => {});
+      resolve();
+    }
+  });
+}
+
 function runCountdownThenStartRecording() {
   if (!mediaStream || !recordCountdownEl) {
     startRecording();
@@ -1018,7 +1130,7 @@ function runCountdownThenStartRecording() {
   if (inner) inner.style.visibility = 'hidden';
 
   function show(n, then) {
-    countdownTimeoutIds.push(setTimeout(() => {
+    countdownTimeoutIds.push(setTimeout(async () => {
       if (n > 0) {
         recordCountdownEl.textContent = String(n);
         show(n - 1, then);
@@ -1028,6 +1140,7 @@ function runCountdownThenStartRecording() {
         if (inner) inner.style.visibility = '';
         recordBtn.disabled = false;
         countdownTimeoutIds = [];
+        await playShutterSound();
         then();
       }
     }, 1000));
@@ -1035,19 +1148,90 @@ function runCountdownThenStartRecording() {
   show(2, startRecording);
 }
 
+let portraitRecordCleanup = null;
+
+function createPortraitRecordingStream(sourceStream) {
+  const srcW = liveVideo.videoWidth || 1920;
+  const srcH = liveVideo.videoHeight || 1080;
+
+  let cropH = srcH;
+  let cropW = Math.round(cropH * (3 / 4));
+  if (cropW > srcW) {
+    cropW = srcW;
+    cropH = Math.round(cropW * (4 / 3));
+  }
+  // Ensure even dimensions for H.264/yuv420p encoding
+  cropW = cropW & ~1;
+  cropH = cropH & ~1;
+  const cropX = Math.floor((srcW - cropW) / 2);
+  const cropY = Math.floor((srcH - cropH) / 2);
+
+  const canvas = document.createElement('canvas');
+  canvas.width = cropW;
+  canvas.height = cropH;
+  const ctx = canvas.getContext('2d', { alpha: false });
+
+  let active = true;
+  let rafId = null;
+  let vfcId = null;
+  let lastDrawTime = 0;
+  const minFrameIntervalMs = 1000 / 32; // Cap portrait canvas capture at ~30fps to prevent frame drops
+
+  const drawFrame = (now = performance.now()) => {
+    if (!active) return;
+    if (liveVideo.readyState >= 2 && (now - lastDrawTime >= minFrameIntervalMs)) {
+      lastDrawTime = now;
+      ctx.drawImage(liveVideo, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
+    }
+    if (typeof liveVideo.requestVideoFrameCallback === 'function') {
+      vfcId = liveVideo.requestVideoFrameCallback(drawFrame);
+    } else {
+      rafId = requestAnimationFrame(drawFrame);
+    }
+  };
+
+  if (liveVideo.readyState >= 2) {
+    lastDrawTime = performance.now();
+    ctx.drawImage(liveVideo, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
+  }
+  drawFrame();
+
+  const canvasStream = canvas.captureStream(30);
+  const croppedVideoTrack = canvasStream.getVideoTracks()[0];
+
+  portraitRecordCleanup = () => {
+    active = false;
+    if (rafId !== null) cancelAnimationFrame(rafId);
+    if (vfcId !== null && typeof liveVideo.cancelVideoFrameCallback === 'function') {
+      liveVideo.cancelVideoFrameCallback(vfcId);
+    }
+    if (croppedVideoTrack) croppedVideoTrack.stop();
+  };
+
+  return croppedVideoTrack;
+}
+
 function startRecording() {
   if (!mediaStream) return;
+  if (portraitRecordCleanup) {
+    portraitRecordCleanup();
+    portraitRecordCleanup = null;
+  }
   recordedChunks = [];
 
-  // Form stream to record: combine camera video track with gain-processed audio track if active
-  let streamToRecord = mediaStream;
-  if (audioDestinationNode && audioDestinationNode.stream) {
-    const videoTracks = mediaStream.getVideoTracks();
-    const processedAudioTracks = audioDestinationNode.stream.getAudioTracks();
-    if (videoTracks.length > 0 && processedAudioTracks.length > 0) {
-      streamToRecord = new MediaStream([videoTracks[0], processedAudioTracks[0]]);
-    }
-  }
+  // Form stream to record: use 3:4 center-cropped canvas stream in portrait mode,
+  // and combine with gain-processed audio track if active.
+  const videoTrack = isPortraitMode
+    ? createPortraitRecordingStream(mediaStream)
+    : mediaStream.getVideoTracks()[0];
+  const processedAudioTrack = audioDestinationNode?.stream?.getAudioTracks()[0];
+  const rawAudioTrack = mediaStream.getAudioTracks()[0];
+  const audioTrack = processedAudioTrack || rawAudioTrack;
+
+  const tracks = [];
+  if (videoTrack) tracks.push(videoTrack);
+  if (audioTrack) tracks.push(audioTrack);
+  const streamToRecord = new MediaStream(tracks);
 
   const selectedFormat = formatSelect.value || 'mp4';
   const mimeType = getSupportedMimeType(selectedFormat);
@@ -1096,6 +1280,10 @@ function startRecording() {
   };
 
   mediaRecorder.onstop = async () => {
+    if (portraitRecordCleanup) {
+      portraitRecordCleanup();
+      portraitRecordCleanup = null;
+    }
     await switchToPlayback();
   };
 
@@ -2269,7 +2457,7 @@ function showToast(message, type = 'info') {
 
   function setupDraggableDeviceOverlay() {
     const overlay = document.getElementById('device-status-overlay');
-    const container = document.getElementById('video-container');
+    const container = document.querySelector('.viewport-section') || document.getElementById('video-container');
     if (!overlay || !container) return;
 
     let isDragging = false;

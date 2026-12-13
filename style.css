@@ -59,7 +59,7 @@ body {
   display: flex;
   flex-direction: column;
   height: 100%;
-  max-width: 1000px;
+  max-width: 1440px;
   margin: 0 auto;
   width: 100%;
   position: relative;
@@ -69,7 +69,7 @@ body {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 20px 24px;
+  padding: 12px 24px;
   z-index: 10;
 }
 
@@ -122,12 +122,13 @@ body {
 }
 
 .icon-btn.active {
-  color: var(--accent-color, #3b82f6);
-  background: rgba(59, 130, 246, 0.15);
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
 }
 
 .icon-btn.active:hover {
-  background: rgba(59, 130, 246, 0.25);
+  background: rgba(255, 255, 255, 0.24);
 }
 
 /* Viewport Section */
@@ -136,16 +137,15 @@ body {
   display: flex;
   justify-content: center;
   align-items: center;
-  padding: 0 24px 24px 24px;
+  padding: 0 24px 12px 24px;
   position: relative;
   min-height: 0;
+  container-type: size;
 }
 
 .video-container {
-  width: 100%;
-  max-width: 100%;
-  max-height: 100%;
-  aspect-ratio: 16 / 9;
+  width: min(100cqw, calc(100cqh * 16 / 9));
+  height: min(100cqh, calc(100cqw * 9 / 16));
   border-radius: var(--border-radius-lg);
   /* overflow: hidden removed — it clips the native video controls' hit-test region in WebKit/Blink,
      making the progress bar and controls bar unclickable. clip-path gives the same visual rounding
@@ -158,6 +158,36 @@ body {
   background: var(--bg-color);
   /* Ensure it doesn't shrink below zero */
   min-height: 0;
+}
+
+.app-container.portrait-mode .app-header {
+  padding: 12px 24px;
+}
+
+.app-container.portrait-mode .viewport-section {
+  padding: 0 16px 12px 16px;
+}
+
+.app-container.portrait-mode .controls-section {
+  padding: 10px 20px;
+  margin: 0 auto 10px auto;
+}
+
+.video-container.preview-active {
+  overflow: hidden;
+}
+
+.video-container.portrait-mode {
+  width: min(100cqw, calc(100cqh * 3 / 4));
+  height: min(100cqh, calc(100cqw * 4 / 3));
+}
+
+#live-video {
+  object-fit: cover;
+}
+
+.video-container.portrait-mode #live-video {
+  object-fit: cover;
 }
 
 /* Preview off placeholder — camera/mic stopped to save resources */
@@ -194,9 +224,15 @@ video.mirrored {
   -webkit-transform: scaleX(-1);
 }
 
-/* Beauty Filter */
+#live-video {
+  will-change: transform;
+  border-radius: var(--border-radius-lg);
+  clip-path: inset(0 round var(--border-radius-lg));
+}
+
+/* Beauty Filter (color-only; blur removed to minimize compositor latency) */
 .beauty-filter {
-  filter: blur(0.25px) brightness(1.05) contrast(0.95) saturate(1.1);
+  filter: brightness(1.05) contrast(0.95) saturate(1.1);
 }
 
 
@@ -272,7 +308,8 @@ video.mirrored {
   justify-content: center;
   pointer-events: none;
   opacity: 0;
-  visibility: hidden; /* Prevent overlay from blocking click/hover events on underlying native video controls */
+  visibility: hidden;
+  /* Prevent overlay from blocking click/hover events on underlying native video controls */
   transition: opacity 0.3s ease, visibility 0.3s ease;
   z-index: 5;
 }
@@ -375,15 +412,15 @@ video.mirrored {
 
 /* Controls Section */
 .controls-section {
-  padding: 24px;
+  padding: 10px 20px;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 10px;
   position: relative;
   z-index: 10;
   border-radius: var(--border-radius-lg);
   width: calc(100% - 48px);
-  margin: 0 auto 24px auto;
+  margin: 0 auto 8px auto;
 }
 
 /* ── Custom Seek Bar ─────────────────────────────────────── */
@@ -421,7 +458,8 @@ video.mirrored {
 
 .seekbar-buffered {
   position: absolute;
-  top: 10px; /* offset to match padding */
+  top: 10px;
+  /* offset to match padding */
   left: 0;
   height: 4px;
   background: rgba(255, 255, 255, 0.18);
@@ -451,7 +489,7 @@ video.mirrored {
   background: #fff;
   border-radius: 50%;
   pointer-events: none;
-  box-shadow: 0 1px 4px rgba(0,0,0,0.4);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
   transition: transform 0.1s ease;
 }
 
@@ -611,20 +649,20 @@ select option {
   display: flex;
   justify-content: center;
   align-items: center;
-  gap: 32px;
-  height: 80px;
+  gap: 24px;
+  height: 56px;
 }
 
 .action-btn {
   position: relative;
-  width: 56px;
-  height: 56px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   border: none;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 24px;
+  font-size: 20px;
   cursor: pointer;
   transition: var(--transition-normal);
   color: white;
@@ -674,6 +712,7 @@ select option {
   top: 115%;
   transform: translateX(-50%) translateY(-4px);
 }
+
 .app-header .icon-btn:hover::after {
   transform: translateX(-50%) translateY(0);
 }
@@ -708,11 +747,11 @@ select option {
 /* Record Button */
 .record-btn {
   position: relative;
-  width: 72px;
-  height: 72px;
+  width: 52px;
+  height: 52px;
   border-radius: 50%;
   background: transparent;
-  border: 4px solid var(--text-primary);
+  border: 3px solid var(--text-primary);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -727,7 +766,7 @@ select option {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.75rem;
+  font-size: 1.35rem;
   font-weight: 700;
   color: var(--text-primary);
   opacity: 0;
@@ -740,8 +779,8 @@ select option {
 }
 
 .record-btn-inner {
-  width: 54px;
-  height: 54px;
+  width: 38px;
+  height: 38px;
   background: var(--danger-color);
   border-radius: 50%;
   transition: var(--transition-normal);
@@ -817,8 +856,15 @@ select option {
 }
 
 @keyframes settings-fade-in {
-  from { transform: translate(-50%, -46%) scale(0.95); opacity: 0; }
-  to { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+  from {
+    transform: translate(-50%, -46%) scale(0.95);
+    opacity: 0;
+  }
+
+  to {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 1;
+  }
 }
 
 .settings-header {
@@ -852,13 +898,16 @@ select option {
 .settings-content::-webkit-scrollbar {
   width: 6px;
 }
+
 .settings-content::-webkit-scrollbar-track {
   background: transparent;
 }
+
 .settings-content::-webkit-scrollbar-thumb {
   background: rgba(255, 255, 255, 0.16);
   border-radius: 3px;
 }
+
 .settings-content::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 255, 255, 0.3);
 }
@@ -1202,13 +1251,11 @@ select option {
 .mdc-button--filled.is-processing:disabled {
   opacity: 1;
   cursor: wait;
-  background: linear-gradient(
-    90deg,
-    var(--accent-hover, #2563eb) 0%,
-    var(--accent-hover, #2563eb) var(--progress, 0%),
-    rgba(255, 255, 255, 0.15) var(--progress, 0%),
-    rgba(255, 255, 255, 0.15) 100%
-  );
+  background: linear-gradient(90deg,
+      var(--accent-hover, #2563eb) 0%,
+      var(--accent-hover, #2563eb) var(--progress, 0%),
+      rgba(255, 255, 255, 0.15) var(--progress, 0%),
+      rgba(255, 255, 255, 0.15) 100%);
   box-shadow: 0 0 12px rgba(59, 130, 246, 0.4);
   transition: background 0.1s linear;
 }
@@ -1730,7 +1777,8 @@ select option {
   max-width: calc(100% - 24px);
   transition: opacity var(--transition-normal), visibility var(--transition-normal), box-shadow 0.2s ease, border-color 0.2s ease;
   color: var(--text-primary);
-  pointer-events: auto; /* Enable dragging & interaction */
+  pointer-events: auto;
+  /* Enable dragging & interaction */
   cursor: grab;
   user-select: none;
   -webkit-user-select: none;
@@ -1789,9 +1837,23 @@ select option {
 }
 
 @keyframes pulse-green-glow {
-  0% { transform: scale(0.95); opacity: 0.6; box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
-  70% { transform: scale(1.05); opacity: 1; box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
-  100% { transform: scale(0.95); opacity: 0.6; box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+  0% {
+    transform: scale(0.95);
+    opacity: 0.6;
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7);
+  }
+
+  70% {
+    transform: scale(1.05);
+    opacity: 1;
+    box-shadow: 0 0 0 6px rgba(16, 185, 129, 0);
+  }
+
+  100% {
+    transform: scale(0.95);
+    opacity: 0.6;
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0);
+  }
 }
 
 .status-title {
@@ -1886,8 +1948,13 @@ select option {
 }
 
 @keyframes pulse-clip {
-  from { opacity: 0.85; }
-  to { opacity: 1; }
+  from {
+    opacity: 0.85;
+  }
+
+  to {
+    opacity: 1;
+  }
 }
 
 .setting-header-row {
@@ -1962,16 +2029,20 @@ select option {
     max-width: 220px;
     gap: 6px;
   }
+
   .device-status-header {
     padding-bottom: 4px;
     gap: 6px;
   }
+
   .device-info-row {
     gap: 4px;
   }
+
   .device-info-text {
     font-size: 10px;
   }
+
   .audio-meter-label {
     font-size: 8px;
   }
@@ -1980,27 +2051,29 @@ select option {
 /* App Footer (Google Compliance) */
 .app-footer {
   text-align: center;
-  padding: 8px 0 16px 0;
+  padding: 2px 0 8px 0;
   display: flex;
   justify-content: center;
   gap: 16px;
   z-index: 10;
 }
+
 .app-footer a {
   color: var(--text-secondary);
   text-decoration: none;
-  padding: 12px 8px; /* Tap target compliance */
+  padding: 6px 8px;
   display: inline-block;
   font-size: 12px;
   transition: color var(--transition-fast);
 }
+
 .app-footer a:hover {
   color: var(--accent-color, #3b82f6);
   text-decoration: underline;
 }
 
 /* Custom focus states for keyboard users (Material 3 standard) */
-a:focus-visible, 
+a:focus-visible,
 button:focus-visible,
 input:focus-visible,
 select:focus-visible {
@@ -2032,8 +2105,15 @@ select:focus-visible {
 }
 
 @keyframes prompt-slide-down {
-  from { transform: translate(-50%, -24px); opacity: 0; }
-  to { transform: translate(-50%, 0); opacity: 1; }
+  from {
+    transform: translate(-50%, -24px);
+    opacity: 0;
+  }
+
+  to {
+    transform: translate(-50%, 0);
+    opacity: 1;
+  }
 }
 
 .device-prompt-banner.fade-out {
@@ -2041,8 +2121,15 @@ select:focus-visible {
 }
 
 @keyframes prompt-slide-up {
-  from { transform: translate(-50%, 0); opacity: 1; }
-  to { transform: translate(-50%, -20px); opacity: 0; }
+  from {
+    transform: translate(-50%, 0);
+    opacity: 1;
+  }
+
+  to {
+    transform: translate(-50%, -20px);
+    opacity: 0;
+  }
 }
 
 .device-prompt-icon {
@@ -2127,10 +2214,12 @@ select:focus-visible {
     padding: 10px 14px;
     gap: 10px;
   }
+
   .device-prompt-icon {
     width: 32px;
     height: 32px;
   }
+
   .device-prompt-btn {
     padding: 6px 10px;
     font-size: 12px;
